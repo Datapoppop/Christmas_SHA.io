@@ -275,7 +275,8 @@
                         </div>
                         <div class="mb-5">
                             <label class="block text-sm font-bold text-th-text mb-2"><span data-i18n="labelPerfDesc">รายละเอียดรูปแบบการแสดงคร่าวๆ</span> <span class="text-th-danger">*</span></label>
-                            <textarea id="performance-desc" rows="4" required data-i18n-placeholder="phPerfDesc" placeholder="เช่น ร้องเพลงประสานเสียง 5 เพลง, ดนตรีอะคูสติก..." class="w-full p-4 rounded-xl bg-th-input border border-th-input-border focus:border-th-accent focus:outline-none"></textarea>
+                            <p data-i18n="perfEquipmentHint" class="text-xs sm:text-sm text-th-accent mb-2">กรุณาระบุเพิ่มเติมว่าต้องการให้ทางโรงพยาบาลจัดเตรียมอุปกรณ์อะไรบ้าง</p>
+                            <textarea id="performance-desc" rows="4" required data-i18n-placeholder="phPerfDesc" placeholder="เช่น ร้องเพลงประสานเสียง 5 เพลง ต้องการไมโครโฟน 4 ตัว ขาตั้งไมโครโฟน และเก้าอี้ 10 ตัว" class="w-full p-4 rounded-xl bg-th-input border border-th-input-border focus:border-th-accent focus:outline-none"></textarea>
                         </div>
 
                         <!-- แนบเอกสารรายละเอียดการแสดงเพิ่มเติม (ไม่บังคับ) -->
@@ -607,7 +608,7 @@
                 step2Badge: 'ขั้นตอนที่ 2 จาก 5', step2Title: 'เลือกวันที่ สถานที่ และรอบเวลา', step2MultiHint: '(ท่านสามารถคลิกเลือกได้หลายรอบเวลาพร้อมกัน)',
                 labelSelectDate: '1. เลือกวันที่ (20 - 25 ธ.ค. 2026)', labelSelectVenue: '2. เลือกสถานที่จัดการแสดง', venueIndoorTitle: 'อาคารหมอแวลล์ (ภายในอาคาร)', venueIndoorSub: 'รพ.กรุงเทพคริสเตียน',
                 venueOutdoorTitle: 'หน้า รพ. (ภายนอกอาคาร)', venueOutdoorSub: 'ลานด้านหน้าติดถนนสีลม', labelSelectSlot: '3. เลือกรอบเวลา', btnBack: 'ย้อนกลับ', btnNextStep3: 'ถัดไป: รูปแบบการแสดง',
-                step3Badge: 'ขั้นตอนที่ 3 จาก 5', step3Title: 'รูปแบบการแสดง', labelQuickTags: 'ตัวอย่าง (คลิกเพื่อเพิ่มข้อความ):', labelPerfDesc: 'รายละเอียดรูปแบบการแสดงคร่าวๆ', phPerfDesc: 'เช่น ร้องเพลงประสานเสียง 5 เพลง, ดนตรีอะคูสติก...',
+                step3Badge: 'ขั้นตอนที่ 3 จาก 5', step3Title: 'รูปแบบการแสดง', labelQuickTags: 'ตัวอย่าง (คลิกเพื่อเพิ่มข้อความ):', labelPerfDesc: 'รายละเอียดรูปแบบการแสดงคร่าวๆ', perfEquipmentHint: 'กรุณาระบุเพิ่มเติมว่าต้องการให้ทางโรงพยาบาลจัดเตรียมอุปกรณ์อะไรบ้าง', phPerfDesc: 'เช่น ร้องเพลงประสานเสียง 5 เพลง ต้องการไมโครโฟน 4 ตัว ขาตั้งไมโครโฟน และเก้าอี้ 10 ตัว',
                 labelAttachFile: 'แนบเอกสารรายละเอียดการแสดงเพิ่มเติม (ไม่บังคับ)', attachChooseBtn: 'คลิกเพื่อเลือกไฟล์เอกสาร (ไม่บังคับ)', attachFileHint: 'รองรับ PDF, รูปภาพ (JPG/PNG), Word (DOC/DOCX) ขนาดไม่เกิน 3 MB', attachRemoveBtn: 'ลบไฟล์', reviewAttachLabel: 'เอกสารแนบ:',
                 btnNextStep4: 'ถัดไป: จำนวนคน', step4Badge: 'ขั้นตอนที่ 4 จาก 5', step4Title: 'จำนวนผู้แสดงและอุปกรณ์', labelPeopleCount: '1. จำนวนผู้แสดง (คน)', phPeopleCount: 'พิมพ์จำนวนคน (เช่น 12)',
                 labelEquipment: '2. เลือกอุปกรณ์ที่ต้องการใช้ (ถ้ามี):', phEqNotes: 'หมายเหตุเพิ่มเติม...', reviewHeading: 'ตรวจสอบข้อมูลก่อนยืนยัน', reviewBookerLabel: 'ผู้จอง:', reviewPeopleLabel: 'จำนวนผู้แสดง:', reviewTimeLabel: 'วันที่และรอบเวลาที่เลือกทั้งหมด:',
@@ -636,7 +637,7 @@
                 step2Badge: 'Step 2 of 5', step2Title: 'Select Date, Venue & Time Slots', step2MultiHint: '(You can select multiple time slots at once)',
                 labelSelectDate: '1. Select Show Date (20 - 25 Dec 2026)', labelSelectVenue: '2. Select Performance Venue', venueIndoorTitle: 'Dr. Well Building (Indoor)', venueIndoorSub: 'Bangkok Christian Hospital',
                 venueOutdoorTitle: 'Hospital Front Yard (Outdoor)', venueOutdoorSub: 'Silom Road Front Area', labelSelectSlot: '3. Select Time Slots', btnBack: 'Back', btnNextStep3: 'Next: Performance Details',
-                step3Badge: 'Step 3 of 5', step3Title: 'Performance Style', labelQuickTags: 'Quick Tags (Click to add):', labelPerfDesc: 'Brief Performance Description', phPerfDesc: 'e.g. Christmas Choir 5 songs, Acoustic band...',
+                step3Badge: 'Step 3 of 5', step3Title: 'Performance Style', labelQuickTags: 'Quick Tags (Click to add):', labelPerfDesc: 'Brief Performance Description', perfEquipmentHint: 'Please also specify any equipment you would like the hospital to prepare.', phPerfDesc: 'e.g. Christmas choir, 5 songs, requiring 4 microphones, microphone stands and 10 chairs.',
                 labelAttachFile: 'Attach Additional Performance Document (Optional)', attachChooseBtn: 'Click to Choose File (Optional)', attachFileHint: 'Supports PDF, Images (JPG/PNG), Word (DOC/DOCX), max 3 MB', attachRemoveBtn: 'Remove', reviewAttachLabel: 'Attachment:',
                 btnNextStep4: 'Next: Team Size', step4Badge: 'Step 4 of 5', step4Title: 'Performers & Equipment', labelPeopleCount: '1. Number of Performers', phPeopleCount: 'Enter number of people (e.g. 12)',
                 labelEquipment: '2. Equipment Needed (Optional):', phEqNotes: 'Additional notes...', reviewHeading: 'Review Before Confirming', reviewBookerLabel: 'Booker:', reviewPeopleLabel: 'Performers:', reviewTimeLabel: 'Selected Date & Time Slots:',
@@ -665,7 +666,7 @@
                 step2Badge: '第 2 步（共 5 步）', step2Title: '选择演出日期、场地与时间段', step2MultiHint: '（您可以同时点击选择多个时间段）',
                 labelSelectDate: '1. 选择演出日期 (2026年12月20日 - 25日)', labelSelectVenue: '2. 选择演出场地', venueIndoorTitle: 'Dr. Well 大楼（室内）', venueIndoorSub: '曼谷基督教医院',
                 venueOutdoorTitle: '医院前广场（室外）', venueOutdoorSub: '是隆路医院正门前', labelSelectSlot: '3. 点击选择时间段', btnBack: '返回', btnNextStep3: '下一步：演出形式',
-                step3Badge: '第 3 步（共 5 步）', step3Title: '演出形式说明', labelQuickTags: '快捷标签（点击添加）：', labelPerfDesc: '演出形式简介', phPerfDesc: '例如：圣诞合唱5首歌曲、木吉他弹唱...',
+                step3Badge: '第 3 步（共 5 步）', step3Title: '演出形式说明', labelQuickTags: '快捷标签（点击添加）：', labelPerfDesc: '演出形式简介', perfEquipmentHint: '请同时注明您希望医院协助准备的设备。', phPerfDesc: '例如：圣诞合唱5首歌曲，需要4支麦克风、麦克风支架及10把椅子。',
                 labelAttachFile: '附加演出详情文档（可选）', attachChooseBtn: '点击选择文件（可选）', attachFileHint: '支持 PDF、图片 (JPG/PNG)、Word (DOC/DOCX)，最大 3 MB', attachRemoveBtn: '移除', reviewAttachLabel: '附件：',
                 btnNextStep4: '下一步：演出人数', step4Badge: '第 4 步（共 5 步）', step4Title: '演出人数与设备需求', labelPeopleCount: '1. 参演人数（人）', phPeopleCount: '请输入人数（如 12）',
                 labelEquipment: '2. 需要准备的设备（可选）：', phEqNotes: '其他备注说明...', reviewHeading: '确认前核对信息', reviewBookerLabel: '预约人：', reviewPeopleLabel: '参演人数：', reviewTimeLabel: '已选日期与时间段：',
