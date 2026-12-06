@@ -911,31 +911,32 @@
         function getBookings() { return bookingsCache; }
         
         async function updateSpecificBookings(updatesObj, notifyText = '') {
-            if (firebaseDbRef) {
-                try {
-                    await firebaseDbRef.update(updatesObj);
-                    syncToGoogleSheet(false, notifyText);
-                    return true;
-                } catch (err) {
-                    showAlert('บันทึกฐานข้อมูลออนไลน์ไม่สำเร็จ', 'error');
-                    return false;
-                }
+            if (!firebaseDbRef) { showAlert('ยังไม่ได้เชื่อมต่อ Firebase', 'error'); return false; }
+            try {
+                await firebaseDbRef.update(updatesObj);
+            } catch (err) {
+                showAlert('บันทึกฐานข้อมูลออนไลน์ไม่สำเร็จ', 'error');
+                return false;
             }
-            return false;
+            // Apps Script อ่านข้อมูลจริงจาก Firebase หลังการเขียนสำเร็จ
+            // ไม่ส่ง bookingsCache เพราะอาจเป็นข้อมูลก่อนการแก้ไข
+            void syncToGoogleSheet(false);
+            return true;
         }
-        
+
         async function removeBookingRecord(date, zone, idx) {
             const key = String(idx);
             const removedRecord = bookingsCache[date]?.[zone]?.[key];
             const removedAttId = removedRecord?.attachmentId || null;
 
             appState.selectedSlots = appState.selectedSlots.filter(s => !(s.date === date && s.zone === zone && String(s.idx) === key));
-            if (bookingsCache[date] && bookingsCache[date][zone]) delete bookingsCache[date][zone][key];
+            if (!firebaseDbRef) { showAlert("ยังไม่ได้เชื่อมต่อ Firebase", "error"); return false; }
             if (firebaseDbRef) {
                 try { await firebaseDbRef.child(encodeFirebaseKey(date)).child(zone).child(key).remove(); } 
                 catch (err) { showAlert('ลบข้อมูลบน Firebase ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต', 'error'); return false; }
             }
 
+            if (bookingsCache[date] && bookingsCache[date][zone]) delete bookingsCache[date][zone][key];
             if (removedAttId && firebaseAttachmentsRef) {
                 let stillUsed = false;
                 Object.values(bookingsCache).forEach(day => {
@@ -950,7 +951,7 @@
                 }
             }
 
-            syncToGoogleSheet(false); renderAll();
+            void syncToGoogleSheet(false); renderAll();
             const adminDash = document.getElementById('admin-dashboard');
             if (adminDash && !adminDash.classList.contains('hidden')) renderAdminDashboard();
             return true;
@@ -960,35 +961,47 @@
             const url = document.getElementById('gsheet-webapp-url').value.trim();
             googleScriptWebAppUrl = url || DEFAULT_APPS_SCRIPT_URL;
             localStorage.setItem("sha2026-gsheet-script-url", googleScriptWebAppUrl);
-            if (firebaseSettingsRef) firebaseSettingsRef.set(googleScriptWebAppUrl);
+            try { if (!firebaseSettingsRef) throw new Error("offline"); await firebaseSettingsRef.set(googleScriptWebAppUrl); } catch (err) { showAlert("บันทึกลิงก์บน Firebase ไม่สำเร็จ", "error"); return; }
             if (url) { showAlert('บันทึกลิงก์สำเร็จ กำลังซิงค์ข้อมูล...', 'success'); await syncToGoogleSheet(true); } 
             else { showAlert('รีเซ็ตเป็นลิงก์เริ่มต้นเรียบร้อยแล้ว', 'success'); }
         }
 
-        async function syncToGoogleSheet(isManual = false, notifyText = '') {
-            const targetUrl = googleScriptWebAppUrl || DEFAULT_APPS_SCRIPT_URL;
-            if (!targetUrl) { if(isManual) showAlert('กรุณาตั้งค่า Apps Script URL ก่อน', 'error'); return false; }
-            try {
-                await fetch(targetUrl, {
-                    method: 'POST',
-                    mode: 'no-cors',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({
-                        action: 'syncAllDates',
-                        spreadsheetUrl: GOOGLE_SHEET_VIEW_URL,
-                        dates: DATES_LIST,
-                        bookings: getBookings(),
-                        notifyText: notifyText,
-                        timestamp: new Date().toISOString()
-                    })
-                });
-                document.getElementById('gsheet-sync-status').innerHTML = `<i class="fa-solid fa-circle-check text-emerald-400 mr-1"></i> ซิงค์ข้อมูลล่าสุด: ${new Date().toLocaleTimeString('th-TH')}`;
-                if (isManual) showAlert('ส่งคำสั่งซิงค์ไปยัง Google Sheet เรียบร้อยแล้ว!', 'success');
-                return true;
-            } catch (err) {
-                if (isManual) showAlert('เชื่อมต่อ Google Sheet ไม่สำเร็จ โปรดตรวจ URL', 'error');
-                return false;
-            }
+        let sheetSyncQueue = Promise.resolve();
+        let sheetSyncVersion = 0;
+        function syncToGoogleSheet(isManual = false) {
+            const ticket = ++sheetSyncVersion;
+            const status = document.getElementById('gsheet-sync-status');
+            if (status) status.textContent = 'กำลังส่งคำขออัปเดต Google Sheets...';
+            const run = async () => {
+                const targetUrl = googleScriptWebAppUrl || DEFAULT_APPS_SCRIPT_URL;
+                try {
+                    const parsed = new URL(targetUrl);
+                    if (parsed.protocol !== 'https:' || parsed.hostname !== 'script.google.com' ||
+                        !/^\/macros\/s\/[^/]+\/exec$/.test(parsed.pathname)) throw new Error('INVALID_URL');
+                    // no-cors ส่งคำสั่งได้ แต่ยืนยันผลของ Apps Script ไม่ได้
+                    // ทุกคำขอส่งเฉพาะสัญญาณ; ข้อมูลจาก Firebase จะถูกอ่านที่เซิร์ฟเวอร์
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), 25000);
+                    try {
+                        await fetch(targetUrl, {
+                            method: 'POST',
+                            mode: 'no-cors',
+                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                            body: JSON.stringify({ action: 'syncAllDates', timestamp: new Date().toISOString() }),
+                            signal: controller.signal
+                        });
+                    } finally { clearTimeout(timeout); }
+                    if (status && ticket === sheetSyncVersion) status.textContent = 'ส่งคำขอแล้ว: ' + new Date().toLocaleTimeString('th-TH') + ' (รอ Apps Script / รอบอัตโนมัติ)';
+                    if (isManual) showAlert('ส่งคำขอซิงค์แล้ว กรุณาตรวจสอบข้อมูลใน Sheet หรือ Apps Script Executions', 'success');
+                    return true;
+                } catch (err) {
+                    if (status && ticket === sheetSyncVersion) status.textContent = 'ส่งคำขอไม่สำเร็จ — รอ Trigger อัตโนมัติ / ตรวจสอบ Apps Script URL';
+                    if (isManual) showAlert('ส่งคำขอซิงค์ไม่สำเร็จ โปรดตรวจสอบ Apps Script URL', 'error');
+                    return false;
+                }
+            };
+            sheetSyncQueue = sheetSyncQueue.then(run, run);
+            return sheetSyncQueue;
         }
 
         function maskPhoneLast4(p) { const d = String(p||'').replace(/\D/g, ''); return d.length >= 4 ? `***-***-${d.slice(-4)}` : '****'; }
@@ -1134,8 +1147,9 @@
                 (attachmentName ? `📎 <b>ไฟล์แนบ:</b> ${escapeHtml(attachmentName)}\n` : '') +
                 `🕒 <b>เวลาทำรายการ:</b> ${submitTimestamp}`;
 
-            await updateSpecificBookings(firebaseUpdates, notifyText);
+            const savedOk = await updateSpecificBookings(firebaseUpdates, notifyText);
             document.getElementById('submit-final-btn').disabled = false;
+            if (!savedOk) { appState.sessionBookings = []; return; }
 
             updateTicketUI();
             goToStep(5);
@@ -1421,7 +1435,8 @@
         document.getElementById('user-self-edit-form').onsubmit = async (e) => {
             e.preventDefault();
             const d = document.getElementById('user-edit-date').value, z = document.getElementById('user-edit-zone').value, i = document.getElementById('user-edit-idx').value;
-            const b = getBookings()[d]?.[z]?.[i]; if(!b) return;
+            const existing = getBookings()[d]?.[z]?.[i]; if(!existing) return;
+            const b = { ...existing };
             b.name = document.getElementById('user-edit-name').value; b.church = document.getElementById('user-edit-church').value;
             b.phone = document.getElementById('user-edit-phone').value.replace(/\D/g, ''); b.people = document.getElementById('user-edit-people').value;
             b.desc = document.getElementById('user-edit-desc').value; b.eq = document.getElementById('user-edit-eq').value;
@@ -1439,7 +1454,7 @@
             }
             
             const updates = {}; updates[`${encodeFirebaseKey(d)}/${z}/${i}`] = b;
-            await updateSpecificBookings(updates);
+            if (!await updateSpecificBookings(updates)) return;
             closeUserSelfEditModal(); showAlert('บันทึกสำเร็จ', 'success');
         };
 
@@ -1544,13 +1559,17 @@
             }
             const updates = {}; if (origD && origD !== d) updates[`${encodeFirebaseKey(origD)}/${z}/${i}`] = null;
             updates[`${encodeFirebaseKey(d)}/${z}/${i}`] = record;
-            await updateSpecificBookings(updates); closeAdminEdit(); showAlert('บันทึกสำเร็จ', 'success');
+            if (!await updateSpecificBookings(updates)) return; closeAdminEdit(); showAlert('บันทึกสำเร็จ', 'success');
         };
         async function handleResetBookings() {
             if (confirm("ยืนยันล้างข้อมูลตารางการจองทั้งหมดหรือไม่?")) {
-                if (firebaseDbRef) await firebaseDbRef.remove();
-                if (firebaseAttachmentsRef) await firebaseAttachmentsRef.remove();
-                syncToGoogleSheet(false); showAlert('ล้างข้อมูลทั้งหมดแล้ว', 'success');
+                if (!firebaseDbRef) return showAlert('ยังไม่ได้เชื่อมต่อ Firebase', 'error');
+                try {
+                    await firebaseDbRef.remove();
+                    void syncToGoogleSheet(false);
+                    if (firebaseAttachmentsRef) await firebaseAttachmentsRef.remove();
+                    showAlert('ล้างข้อมูลทั้งหมดแล้ว', 'success');
+                } catch (err) { showAlert('ล้างข้อมูลไม่สำเร็จครบถ้วน โปรดตรวจสอบฐานข้อมูล', 'error'); }
             }
         }
 
