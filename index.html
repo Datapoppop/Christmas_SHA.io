@@ -1,1767 +1,835 @@
-<!DOCTYPE html>
-<html lang="th" data-theme="pine">
+// ============================================================================
+// Google Apps Script: ระบบซิงค์ Firebase + Google Sheets + แจ้งเตือน Telegram
+// Bot: @SHARINGChap_bot
+// ============================================================================
+const CONFIG = {
+  SPREADSHEET_ID: '1OyXXcMsbrx2O3XIzgvDp7mLaFGBXu2Y81EGLj57IxR0',
+  FIREBASE_DB_URL: 'https://christmas-sharing2026-c026e-default-rtdb.asia-southeast1.firebasedatabase.app/bookings_2026.json',
+  TELEGRAM_BOT_TOKEN: '9290147531:AAEUrbJz0yxxfBulaTGW6ObHHRtwL-DVWQA',
+  TIMEZONE: 'Asia/Bangkok',
+  MANUAL_SHEETS: ['18 ธ.ค. 2026'], // แท็บที่จัดการเองใน Sheet (ห้ามเขียนทับจาก Firebase)
+  SHEET_DATES: [
+    '20 ธ.ค. 2026', '21 ธ.ค. 2026', '22 ธ.ค. 2026',
+    '23 ธ.ค. 2026', '24 ธ.ค. 2026', '25 ธ.ค. 2026'
+  ],
+  INDOOR_SLOTS: [
+    ['09.00', '09.30'], ['09.30', '10.00'], ['10.00', '10.30'], ['10.30', '11.00'],
+    ['11.00', '11.30'], ['11.30', '12.00'], ['13.00', '13.30'], ['13.30', '14.00'],
+    ['14.00', '14.30'], ['14.30', '15.00']
+  ],
+  OUTDOOR_SLOTS: [
+    ['17.00', '17.30'], ['17.30', '18.00'], ['18.00', '18.30'],
+    ['18.30', '19.00'], ['19.00', '19.30'], ['19.30', '20.00']
+  ]
+};
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Christmas of SHAring 2026 | จองรอบการแสดง โรงพยาบาลกรุงเทพคริสเตียน</title>
+// ============================================================================
+// 1. ฟังก์ชันตั้งค่าเริ่มต้น (กด Run ฟังก์ชันนี้ครั้งเดียวเพื่อเปิดใช้งานทั้งหมด)
+// ============================================================================
+function setupAllTriggers() {
+  const targetHandlers = ['autoSyncAndNotify', 'sendDailySummary1630', 'dailySummaryWatchdog', 'todayShowWatchdog'];
+  ScriptApp.getProjectTriggers().forEach(trigger => {
+    if (targetHandlers.includes(trigger.getHandlerFunction())) {
+      ScriptApp.deleteTrigger(trigger);
+    }
+  });
 
-    <!-- บังคับออกจาก LINE In-App Browser เข้าสู่เบราว์เซอร์หลักทันที -->
-    <script>
-        (function () {
-            var ua = navigator.userAgent || navigator.vendor || window.opera;
-            var isLine = /Line\//i.test(ua);
-            if (isLine) {
-                var currentUrl = window.location.href;
-                if (currentUrl.indexOf('openExternalBrowser=1') === -1) {
-                    var separator = currentUrl.indexOf('?') === -1 ? '?' : '&';
-                    var redirectUrl = currentUrl + separator + 'openExternalBrowser=1';
-                    window.location.replace(redirectUrl);
-                }
-            }
-        })();
-    </script>
+  // 1) ตั้งเวลาดึงข้อมูลจากเว็บ + ตรวจสอบการเปลี่ยนแปลงทุก 1 นาที
+  ScriptApp.newTrigger('autoSyncAndNotify')
+    .timeBased()
+    .everyMinutes(1)
+    .create();
 
-    <!-- ตั้งค่าโทนสีเริ่มต้น -->
-    <script>
-        (function () {
-            const savedTheme = localStorage.getItem('sha2026-theme') || 'pine';
-            document.documentElement.setAttribute('data-theme', savedTheme);
-        })();
-    </script>
+  // 2) ตั้งเวลาส่งสรุปผลประจำวัน ทุกวันเวลา 16:30 น.
+  ScriptApp.newTrigger('sendDailySummary1630')
+    .timeBased()
+    .everyDays(1)
+    .atHour(16)
+    .nearMinute(30)
+    .inTimezone(CONFIG.TIMEZONE)
+    .create();
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  // สำรอง: ตรวจสอบทุก 5 นาที หากถึงเวลาสรุปแล้วและยังส่งไม่ครบ จะลองส่งต่อ
+  ScriptApp.newTrigger('dailySummaryWatchdog').timeBased().everyMinutes(5).create();
+  // แจ้งตารางวงประจำวันตั้งแต่ 08:00 น. เฉพาะวันที่ 18 และ 20–25 ธ.ค.
+  ScriptApp.newTrigger('todayShowWatchdog').timeBased().everyMinutes(5).create();
 
-    <!-- PDF & Canvas Library -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  // 3) ตรวจสอบการเชื่อมต่อ Telegram Chat ID
+  const chatId = getTelegramChatId();
+  refreshTelegramHealth_(true);
+  if (chatId) {
+    Logger.log(`✅ ตั้งค่าสำเร็จทั้งหมด (Telegram Chat ID: ${chatId})`);
+  } else {
+    Logger.log('⚠️ ตั้งเวลาสำเร็จแล้ว แต่ยังไม่พบ Chat ID: กรุณาทัก @SHARINGChap_bot หรือพิมพ์ /start ในกลุ่มก่อน แล้วกด Run ใหม่อีกครั้ง');
+  }
+}
 
-    <!-- Firebase SDK -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+// ============================================================================
+// 2. ระบบดึงข้อมูลจาก Firebase และอ่านข้อมูลจากแท็บนอกระบบ (18 ธ.ค. 2026)
+// ============================================================================
+function fetchBookingsFromFirebase() {
+  const res = UrlFetchApp.fetch(CONFIG.FIREBASE_DB_URL, { muteHttpExceptions: true });
+  const status = res.getResponseCode();
+  if (status !== 200) {
+    throw new Error('Firebase HTTP ' + status + ' — ตรวจสอบสิทธิ์และ URL; ไม่แก้ไข Sheet เมื่ออ่านข้อมูลไม่สำเร็จ');
+  }
+  const raw = JSON.parse(res.getContentText());
+  // Firebase ส่ง null เมื่อยังไม่มีข้อมูลหรือถูกลบจริง ๆ
+  if (raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Firebase response format invalid');
+  const bookings = {};
+  Object.keys(raw).forEach(encodedDate => {
+    const date = String(encodedDate).replace(/_/g, '.');
+    if (CONFIG.SHEET_DATES.includes(date)) {
+      if (!raw[encodedDate] || typeof raw[encodedDate] !== 'object') throw new Error('Invalid Firebase day data: ' + date);
+      bookings[date] = raw[encodedDate];
+    }
+  });
+  return bookings;
+}
 
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Prompt', 'Kanit', 'Noto Sans SC', 'Tahoma', 'sans-serif'] },
-                    colors: {
-                        th: {
-                            panel: 'var(--th-panel)', border: 'var(--th-border)', text: 'var(--th-text)',
-                            muted: 'var(--th-muted)', accent: 'var(--th-accent)', 'accent-light': 'var(--th-accent-light)',
-                            danger: 'var(--th-danger)', 'danger-bg': 'var(--th-danger-bg)',
-                            success: 'var(--th-success)', 'success-bg': 'var(--th-success-bg)',
-                            input: 'var(--th-input)', 'input-border': 'var(--th-input-border)',
-                            card: 'var(--th-card)', 'card-border': 'var(--th-card-border)', 'card-hover': 'var(--th-card-hover)',
-                            modal: 'var(--th-modal)',
-                        }
-                    },
-                    backgroundImage: {
-                        'grad-body': 'var(--th-grad-body)', 'grad-btn': 'var(--th-grad-btn)', 'grad-ticket': 'var(--th-grad-ticket)',
-                    }
-                }
-            }
+function readManualSheetRows(sheetName) {
+  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return [];
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 3) return [];
+
+  const values = sheet.getRange(3, 1, lastRow - 2, 9).getDisplayValues();
+  const rows = [];
+
+  values.forEach((row, idx) => {
+    const [zone, time, status, ref, name, church, phone, desc, timestamp] = row.map(v => String(v || '').trim());
+    if (!zone && !time) return; // ข้ามแถวว่างคั่นโซน
+
+    const booked = status === 'จองแล้ว' || (name && name !== '-') || (church && church !== '-');
+    rows.push({
+      slotIndex: idx,
+      booked,
+      zone: zone || '-',
+      time: time || '-',
+      ref: ref && ref !== '-' ? ref : '-',
+      name: name && name !== '-' ? name : '-',
+      church: church && church !== '-' ? church : '-',
+      phone: phone && phone !== '-' ? phone : '-',
+      desc: desc && desc !== '-' ? desc : '-',
+      timestamp: timestamp && timestamp !== '-' ? timestamp : '-'
+    });
+  });
+
+  return rows;
+}
+
+function getDayData(bookings, dateName) {
+  const encodedKey = dateName.replace(/\./g, '_');
+  return (bookings && (bookings[dateName] || bookings[encodedKey])) || { indoor: {}, outdoor: {} };
+}
+
+function getSlotRecord(zoneData, idx) {
+  if (!zoneData) return null;
+  if (Array.isArray(zoneData)) return zoneData[idx] || null;
+  return zoneData[String(idx)] || zoneData[idx] || null;
+}
+
+function isBooked(record) {
+  return Boolean(record && (record.name || record.church));
+}
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m]));
+}
+
+// ============================================================================
+// 3. ระบบแจ้งเตือน Telegram
+// ============================================================================
+function telegramToken_() {
+  return PropertiesService.getScriptProperties().getProperty('TG_BOT_TOKEN') || CONFIG.TELEGRAM_BOT_TOKEN;
+}
+function telegramApi_(method, payload) {
+  const token = telegramToken_();
+  if (!token) throw new Error('TG_BOT_TOKEN missing');
+  let res;
+  try {
+    res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, payload === undefined
+      ? {muteHttpExceptions:true}
+      : {method:'post', contentType:'application/json', payload:JSON.stringify(payload), muteHttpExceptions:true});
+  } catch (e) { throw new Error('Telegram network request failed (' + method + ')'); }
+  let data;
+  try { data = JSON.parse(res.getContentText()); }
+  catch(e) { throw new Error('Telegram invalid response (' + method + ')'); }
+  if (res.getResponseCode() < 200 || res.getResponseCode() >= 300 || !data.ok) {
+    throw new Error('Telegram HTTP ' + res.getResponseCode() + ': ' + String(data.description || 'request failed').slice(0,180));
+  }
+  return data.result;
+}
+function getTelegramChatId() {
+  const props = PropertiesService.getScriptProperties();
+  let chatId = props.getProperty('TG_CHAT_ID');
+  if (chatId) return chatId;
+
+  try {
+    const updates = telegramApi_('getUpdates');
+
+    if (Array.isArray(updates)) {
+      for (let i = updates.length - 1; i >= 0; i--) {
+        const u = updates[i];
+        const chat = (u.message && u.message.chat) ||
+                     (u.my_chat_member && u.my_chat_member.chat) ||
+                     (u.channel_post && u.channel_post.chat);
+        if (chat && chat.id) {
+          chatId = String(chat.id);
+          props.setProperty('TG_CHAT_ID', chatId);
+          return chatId;
         }
-    </script>
+      }
+    }
+  } catch (err) {
+    Logger.log('Get Chat ID error: ' + err.message);
+  }
+  return null;
+}
 
-    <style>
-        * { box-sizing: border-box; }
-        :root, :root[data-theme="pine"] {
-            --th-grad-body: radial-gradient(circle at 50% 0%, #1b5c45 0%, #09281f 52%, #03100c 100%);
-            --th-panel: rgba(11, 43, 33, 0.93); --th-border: rgba(245, 203, 120, 0.35); --th-text: #fff8e9;
-            --th-muted: rgba(169, 227, 184, 0.85); --th-accent: #f5cb78; --th-accent-light: rgba(245, 203, 120, 0.15);
-            --th-danger: #ef4444; --th-danger-bg: rgba(220, 38, 38, 0.2); --th-success: #4ade80; --th-success-bg: rgba(74, 222, 128, 0.15);
-            --th-input: rgba(4, 20, 15, 0.75); --th-input-border: rgba(5, 150, 105, 0.5); --th-card: rgba(4, 20, 15, 0.65);
-            --th-card-border: rgba(5, 150, 105, 0.45); --th-card-hover: rgba(4, 20, 15, 0.95);
-            --th-grad-btn: linear-gradient(to right, #f5cb78, #d4a346); --th-grad-ticket: linear-gradient(135deg, #1d1508 0%, #33230c 45%, #171005 100%);
-            --th-modal: rgba(3, 16, 12, 0.92); --th-snow: rgba(255, 255, 255, 0.8); --th-snow-shadow: transparent;
-            --glow-1: radial-gradient(circle, rgba(217, 56, 58, 0.25) 0%, transparent 70%); --glow-2: radial-gradient(circle, rgba(245, 203, 120, 0.2) 0%, transparent 70%);
+function sendTelegramChunk_(chunk, parseMode, chatId) {
+  if (!chatId) throw new Error('TG_CHAT_ID missing: configure the intended Telegram chat');
+  const payload = {chat_id: chatId, text: chunk};
+  if (parseMode) payload.parse_mode = parseMode;
+  telegramApi_('sendMessage', payload);
+}
+// Split on line boundaries; for plain-text daily reports, use code points to
+// avoid splitting Thai/emoji surrogate pairs, and keep each property small.
+function splitTelegramText_(message, maxChars) {
+  const chunks = [];
+  let current = '';
+  String(message).split('\n').forEach(line => {
+    const chars = Array.from(line);
+    if (chars.length > maxChars) {
+      if (current) { chunks.push(current); current = ''; }
+      for (let i=0; i<chars.length; i+=maxChars) chunks.push(chars.slice(i,i+maxChars).join(''));
+      return;
+    }
+    const next = current ? current+'\n'+line : line;
+    if (Array.from(next).length > maxChars) { chunks.push(current); current=line; }
+    else current=next;
+  });
+  if (current) chunks.push(current);
+  return chunks.filter(Boolean);
+}
+function sendTelegramNotify(messageText) {
+  if (!messageText) return true;
+  const chatId = getTelegramChatId();
+  if (!chatId) throw new Error('TG_CHAT_ID missing');
+  splitTelegramText_(messageText, 1800).forEach(chunk => sendTelegramChunk_(chunk, 'HTML', chatId));
+  return true;
+}
+// Run this function for diagnostics only: no message is sent.
+function checkTelegramConnection() {
+  const props = PropertiesService.getScriptProperties();
+  const result = {
+    timezone: CONFIG.TIMEZONE,
+    triggers: ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction()),
+    lastDailySuccess: props.getProperty('DAILY_SUMMARY_LAST_OK'),
+    lastDailyError: props.getProperty('DAILY_SUMMARY_LAST_ERROR'),
+    lastTodayShowSuccess: props.getProperty('TODAY_SHOW_LAST_OK'),
+    lastTodayShowError: props.getProperty('TODAY_SHOW_LAST_ERROR'),
+    progress: (props.getProperty('DAILY_SUMMARY_NEXT') || '0') + '/' + (props.getProperty('DAILY_SUMMARY_COUNT') || '0')
+  };
+  try {
+    const me = telegramApi_('getMe');
+    result.bot = me.username;
+    const chatId = getTelegramChatId();
+    if (!chatId) throw new Error('TG_CHAT_ID missing');
+    const chat = telegramApi_('getChat', {chat_id:chatId});
+    result.chatType = chat.type;
+    result.telegram = 'OK (read-only check)';
+  } catch (err) { result.telegram = 'ERROR: ' + err.message; }
+  Logger.log(JSON.stringify(result));
+  return result;
+}
+
+function resetTelegramChatId() {
+  PropertiesService.getScriptProperties().deleteProperty('TG_CHAT_ID');
+  Logger.log('ล้าง Chat ID เดิมเรียบร้อยแล้ว');
+}
+
+// ============================================================================
+// 4. ตรวจจับรายการจองใหม่ / ย้ายรอบ / ลบข้อมูล & ซิงค์อัตโนมัติ (18 และ 20–25 ธ.ค.)
+// ============================================================================
+function buildBookingsSnapshot(bookings) {
+  const snapshot = {};
+
+  // 1) ข้อมูลจากแท็บนอกระบบ (18 ธ.ค. 2026)
+  (CONFIG.MANUAL_SHEETS || []).forEach(sheetName => {
+    const rows = readManualSheetRows(sheetName);
+    rows.forEach(r => {
+      if (!r.booked) return;
+      const key = `${sheetName}|manual|${r.slotIndex}`;
+      const sig = r.ref !== '-' ? r.ref : `${r.name}|${r.phone}`;
+      snapshot[key] = {
+        s: sig,
+        r: r.ref,
+        n: r.name,
+        c: r.church,
+        p: r.phone,
+        pp: '-',
+        ds: r.desc,
+        eq: '-',
+        ts: r.timestamp,
+        d: sheetName,
+        z: r.zone,
+        t: r.time
+      };
+    });
+  });
+
+  // 2) ข้อมูลจาก Firebase (20–25 ธ.ค. 2026)
+  CONFIG.SHEET_DATES.forEach(dateName => {
+    const dayData = getDayData(bookings, dateName);
+
+    const addZone = (zoneKey, zoneLabel, slots, zoneData) => {
+      slots.forEach(([start, end], idx) => {
+        const b = getSlotRecord(zoneData, idx);
+        if (isBooked(b)) {
+          const key = `${dateName}|${zoneKey}|${idx}`;
+          snapshot[key] = {
+
+            s: b.ref || `${b.name || ''}|${b.phone || ''}`,
+            r: b.ref || '-',
+            n: b.name || '-',
+            c: b.church || '-',
+            p: b.phone || '-',
+            pp: b.people || '-',
+            ds: b.desc || '-',
+            eq: b.eq || '-',
+            ts: b.timestamp || '-',
+            d: dateName,
+            z: zoneLabel,
+            t: `${start}–${end} น.`
+          };
         }
-        :root[data-theme="light"] {
-            --th-grad-body: radial-gradient(circle at 50% 0%, #ffffff 0%, #fef3c7 45%, #fde68a 100%);
-            --th-panel: rgba(255, 255, 255, 0.88); --th-border: #fbbf24; --th-text: #451a03;
-            --th-muted: #92400e; --th-accent: #f59e0b; --th-accent-light: rgba(251, 191, 36, 0.15);
-            --th-danger: #dc2626; --th-danger-bg: #fee2e2; --th-success: #16a34a; --th-success-bg: #dcfce7;
-            --th-input: #ffffff; --th-input-border: #fcd34d; --th-card: #ffffff;
-            --th-card-border: #fde047; --th-card-hover: #fffbeb;
-            --th-grad-btn: linear-gradient(to right, #fbbf24, #f59e0b); --th-grad-ticket: linear-gradient(135deg, #fef3c7 0%, #fde68a 45%, #fcd34d 100%);
-            --th-modal: rgba(254, 243, 199, 0.94); --th-snow: rgba(255, 255, 255, 0.9); --th-snow-shadow: rgba(251, 191, 36, 0.5);
-            --glow-1: radial-gradient(circle, rgba(220, 38, 38, 0.15) 0%, transparent 70%); --glow-2: radial-gradient(circle, rgba(251, 191, 36, 0.25) 0%, transparent 70%);
+      });
+    };
+
+    addZone('indoor', '🏥 ภายในอาคาร', CONFIG.INDOOR_SLOTS, dayData.indoor);
+    addZone('outdoor', '🎄 หน้า รพ.', CONFIG.OUTDOOR_SLOTS, dayData.outdoor);
+  });
+
+  return snapshot;
+}
+
+function parseSlotKeyInfo(key) {
+  const [dateName, zoneKey, idxStr] = key.split('|');
+  if (zoneKey === 'manual') {
+    return { d: dateName || '-', z: `รอบวันที่ ${dateName || '-'}`, t: '-' };
+  }
+  const idx = Number(idxStr);
+  const slots = zoneKey === 'indoor' ? CONFIG.INDOOR_SLOTS : CONFIG.OUTDOOR_SLOTS;
+  const zoneLabel = zoneKey === 'indoor' ? '🏥 ภายในอาคาร' : '🎄 หน้า รพ.';
+  const slot = slots[idx];
+  return {
+    d: dateName || '-',
+    z: zoneLabel,
+    t: slot ? `${slot[0]}–${slot[1]} น.` : '-'
+  };
+}
+
+function normalizeSnapshotEntry(entry, key) {
+  if (!entry) return null;
+  if (typeof entry === 'string') {
+    const fallback = parseSlotKeyInfo(key);
+    return {
+      s: entry, r: entry, n: '-', c: '-', p: '-',
+      pp: '-', ds: '-', eq: '-', ts: '-',
+      d: fallback.d, z: fallback.z, t: fallback.t
+    };
+  }
+  return entry;
+}
+
+// เก็บ snapshot เป็นหลายส่วนเพื่อไม่ให้ข้อมูลจำนวนมากเกินขนาดต่อ property
+function loadBookingsSnapshot_(props) {
+  const count = Number(props.getProperty('NOTIFIED_BOOKINGS_PARTS') || 0);
+  if (count > 0) {
+    let raw = '';
+    for (let i = 0; i < count; i++) {
+      const part = props.getProperty('NOTIFIED_BOOKINGS_PART_' + i);
+      if (part === null) throw new Error('Missing booking snapshot part ' + i);
+      raw += part;
+    }
+    return raw;
+  }
+  return props.getProperty('NOTIFIED_BOOKINGS_JSON');
+}
+function saveBookingsSnapshot_(props, snapshot) {
+  const raw = JSON.stringify(snapshot);
+  const chars = Array.from(raw);
+  const parts = [];
+  for (let i = 0; i < chars.length; i += 1800) parts.push(chars.slice(i, i + 1800).join(''));
+  const oldCount = Number(props.getProperty('NOTIFIED_BOOKINGS_PARTS') || 0);
+  const values = { NOTIFIED_BOOKINGS_PARTS: String(parts.length) };
+  parts.forEach((part, i) => { values['NOTIFIED_BOOKINGS_PART_' + i] = part; });
+  props.setProperties(values);
+  for (let i = parts.length; i < oldCount; i++) props.deleteProperty('NOTIFIED_BOOKINGS_PART_' + i);
+  props.deleteProperty('NOTIFIED_BOOKINGS_JSON');
+}
+
+function checkAndNotifyNewBookings(bookings, skipTelegram) {
+  const props = PropertiesService.getScriptProperties();
+  const prevRaw = loadBookingsSnapshot_(props);
+  const currentSnapshot = buildBookingsSnapshot(bookings);
+
+  // รันครั้งแรก: บันทึกข้อมูลที่มีอยู่ไว้เป็นฐาน เพื่อไม่ให้แจ้งเตือนรายการเก่าซ้ำ
+  if (!prevRaw) {
+    saveBookingsSnapshot_(props, currentSnapshot);
+    return;
+  }
+
+  let prevSnapshotRaw = {};
+  try {
+    prevSnapshotRaw = JSON.parse(prevRaw) || {};
+  } catch (e) {
+    prevSnapshotRaw = {};
+  }
+
+  if (!skipTelegram) {
+    const removedItems = [];
+    const addedItems = [];
+
+    // 1) หาช่องที่หายไป หรือถูกแทนที่ด้วยข้อมูลอื่น
+    Object.keys(prevSnapshotRaw).forEach(key => {
+      const prevItem = normalizeSnapshotEntry(prevSnapshotRaw[key], key);
+      const currItem = currentSnapshot[key];
+      if (!currItem || currItem.s !== prevItem.s) {
+        removedItems.push({ key, item: prevItem });
+      }
+    });
+
+    // 2) หาช่องที่เพิ่มเข้ามาใหม่ หรือเปลี่ยนเป็นข้อมูลอื่น
+    Object.keys(currentSnapshot).forEach(key => {
+      const currItem = currentSnapshot[key];
+      const prevItem = normalizeSnapshotEntry(prevSnapshotRaw[key], key);
+      if (!prevItem || prevItem.s !== currItem.s) {
+        addedItems.push({ key, item: currItem });
+      }
+    });
+
+    const notifications = [];
+    // วันที่ 18 เป็นข้อมูลใน Sheet: แจ้งเมื่อแก้รายละเอียดในรอบเดิมแม้รหัสไม่เปลี่ยน
+    Object.keys(currentSnapshot).forEach(key => {
+      if (!key.startsWith('18 ธ.ค. 2026|manual|')) return;
+      const curr = currentSnapshot[key], prev = prevSnapshotRaw[key];
+      if (!prev || typeof prev !== 'object' || curr.s !== prev.s) return;
+      if (!['n','c','p','ds','z','t'].some(field => String(curr[field] || '') !== String(prev[field] || ''))) return;
+      notifications.push(
+        '📝 <b>แก้ไขข้อมูลการแสดง วันที่ 18 ธ.ค. 2026</b>\n' +
+        '⏰ รอบ: ' + escapeHtml(curr.t) + ' | ' + escapeHtml(curr.z) + '\n' +
+        '🎵 หน่วยงาน: ' + escapeHtml(curr.c) + '\n' +
+        '🔖 รหัส: ' + escapeHtml(curr.r) + '\n' +
+        'รายละเอียดล่าสุด: ' + escapeHtml(curr.ds)
+      );
+    });
+    const matchedRemovedIdx = new Set();
+    const matchedAddedIdx = new Set();
+
+    // 3) จับคู่รายการที่ "ย้ายรอบ" (รหัสอ้างอิง/ผู้จองเดียวกัน หายจากช่องเดิม -> ไปโผล่ช่องใหม่)
+    addedItems.forEach((added, aIdx) => {
+      const rIdx = removedItems.findIndex((removed, idx) =>
+        !matchedRemovedIdx.has(idx) && removed.item.s === added.item.s
+      );
+      if (rIdx !== -1) {
+        matchedRemovedIdx.add(rIdx);
+        matchedAddedIdx.add(aIdx);
+        const oldItem = removedItems[rIdx].item;
+        const newItem = added.item;
+
+        notifications.push(
+          `🔄 <b>มีการย้ายรอบการแสดง!</b>\n` +
+          `🔖 รหัสอ้างอิง: <code>${escapeHtml(newItem.r)}</code>\n` +
+          `👤 ผู้จอง: <b>${escapeHtml(newItem.n)}</b> (${escapeHtml(newItem.c)})\n` +
+          `📞 เบอร์โทร: ${escapeHtml(newItem.p)}\n` +
+          `➖ <b>จากเดิม:</b> ${escapeHtml(oldItem.d)} | ${escapeHtml(oldItem.z)} (${escapeHtml(oldItem.t)})\n` +
+          `➕ <b>ย้ายไปเป็น:</b> ${escapeHtml(newItem.d)} | ${escapeHtml(newItem.z)} (${escapeHtml(newItem.t)})`
+        );
+      }
+    });
+
+    // 4) รายการที่เพิ่มใหม่ (ไม่ได้เกิดจากการย้ายรอบ)
+    addedItems.forEach((added, aIdx) => {
+      if (matchedAddedIdx.has(aIdx)) return;
+      const b = added.item;
+      const detailLine = b.pp !== '-'
+        ? `👥 จำนวน/รูปแบบ: ${escapeHtml(b.pp)} คน | ${escapeHtml(b.ds)}\n🎸 อุปกรณ์: ${escapeHtml(b.eq)}\n`
+        : `📝 รายละเอียด: ${escapeHtml(b.ds)}\n`;
+
+      notifications.push(
+        `🎄 <b>มีการจองรอบการแสดงใหม่!</b>\n` +
+        `📅 วันที่: <b>${escapeHtml(b.d)}</b>\n` +
+        `📍 โซน: ${escapeHtml(b.z)} (${escapeHtml(b.t)})\n` +
+        `🔖 รหัสอ้างอิง: <code>${escapeHtml(b.r)}</code>\n` +
+        `👤 ผู้จอง: <b>${escapeHtml(b.n)}</b>\n` +
+        `⛪ คริสตจักร/หน่วยงาน: ${escapeHtml(b.c)}\n` +
+        `📞 เบอร์โทร: ${escapeHtml(b.p)}\n` +
+        detailLine +
+        `🕒 เวลาที่จอง: ${escapeHtml(b.ts)}`
+      );
+    });
+
+    // 5) รายการที่ถูกลบ / ยกเลิก (ไม่ได้เกิดจากการย้ายรอบ)
+    removedItems.forEach((removed, rIdx) => {
+      if (matchedRemovedIdx.has(rIdx)) return;
+      const b = removed.item;
+      notifications.push(
+        `❌ <b>มีการลบ / ยกเลิกการจอง!</b>\n` +
+        `📅 วันที่: <b>${escapeHtml(b.d)}</b>\n` +
+        `📍 โซน: ${escapeHtml(b.z)} (${escapeHtml(b.t)})\n` +
+        `🔖 รหัสอ้างอิง: <code>${escapeHtml(b.r)}</code>\n` +
+        `👤 ผู้จองเดิม: <b>${escapeHtml(b.n)}</b>\n` +
+        `⛪ คริสตจักร/หน่วยงาน: ${escapeHtml(b.c)}\n` +
+        `📞 เบอร์โทร: ${escapeHtml(b.p)}`
+      );
+    });
+
+    if (notifications.length > 0) {
+      sendTelegramNotify(notifications.join('\n\n────────────────\n\n'));
+    }
+  }
+
+  saveBookingsSnapshot_(props, currentSnapshot);
+}
+
+function autoSyncAndNotify() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  const props = PropertiesService.getScriptProperties();
+  try {
+    const bookings = fetchBookingsFromFirebase();
+    syncAllSheets(bookings);
+    SpreadsheetApp.flush();
+    const updated = new Date().toISOString();
+    props.setProperty('LAST_SHEET_SYNC_OK', updated);
+    props.deleteProperty('LAST_SHEET_SYNC_ERROR');
+    // Telegram failure should not mark an already completed Sheet write as failed.
+    try {
+      checkAndNotifyNewBookings(bookings, false);
+    } catch (notifyErr) {
+      Logger.log('Telegram/snapshot error: ' + notifyErr.message);
+    }
+    Logger.log('Sheet sync complete: ' + updated);
+    return { status: 'success', updated: updated };
+  } catch (err) {
+    props.setProperty('LAST_SHEET_SYNC_ERROR', String(err.message || err).slice(0, 500));
+    Logger.log('Sheet sync failed: ' + err.message);
+    throw err;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// กด Run เพื่อทดสอบและอัปเดตทั้งหกวันทันทีโดยใช้ข้อมูลล่าสุด
+function syncNow() {
+  return autoSyncAndNotify();
+}
+
+// ============================================================================
+// 5. สรุปรายการจองประจำวัน (16:30 น.) — รวมทั้ง 18 ธ.ค. และ 20–25 ธ.ค.
+// ============================================================================
+function buildDailySummaryMessage_() {
+  const bookings = fetchBookingsFromFirebase();
+  let totalSlotsAll = 0;
+  let totalBookedSlots = 0;
+  const uniqueBookers = new Set();
+  const daySections = [];
+
+  // 1) รวมข้อมูลจากแท็บนอกระบบ (18 ธ.ค. 2026)
+  (CONFIG.MANUAL_SHEETS || []).forEach(sheetName => {
+    const rows = readManualSheetRows(sheetName);
+    totalSlotsAll += rows.length;
+    const dayItems = [];
+
+    rows.forEach(r => {
+      if (r.booked) {
+        totalBookedSlots++;
+        uniqueBookers.add((r.phone !== '-' ? r.phone : r.name).trim());
+        const emoji = r.zone.includes('ภายนอก') || r.zone.includes('หน้า รพ.') ? '🎄' : '🏥';
+        dayItems.push(`  • ${emoji} ${r.time} | ${String(r.name)} (${String(r.church)})`);
+      }
+    });
+
+    if (dayItems.length > 0) {
+      daySections.push(`📅 ${sheetName} (${dayItems.length} รอบ)\n${dayItems.join('\n')}`);
+    } else {
+      daySections.push(`📅 ${sheetName} — ยังไม่มีผู้จอง`);
+    }
+  });
+
+  // 2) รวมข้อมูลจาก Firebase (20–25 ธ.ค. 2026)
+  totalSlotsAll += CONFIG.SHEET_DATES.length * (CONFIG.INDOOR_SLOTS.length + CONFIG.OUTDOOR_SLOTS.length);
+
+  CONFIG.SHEET_DATES.forEach(dateName => {
+    const dayData = getDayData(bookings, dateName);
+    const dayItems = [];
+
+    const collectZone = (emoji, slots, zoneData) => {
+      slots.forEach(([start, end], idx) => {
+        const b = getSlotRecord(zoneData, idx);
+        if (isBooked(b)) {
+          totalBookedSlots++;
+          uniqueBookers.add((b.phone || b.name || '').toString().trim());
+          dayItems.push(`  • ${emoji} ${start}-${end} น. | ${String(b.name)} (${String(b.church)}, ${String(b.people || '-')} คน)`);
         }
-        :root[data-theme="midnight"] {
-            --th-grad-body: radial-gradient(circle at 50% 0%, #1e3a8a 0%, #0f172a 50%, #020617 100%);
-            --th-panel: rgba(15, 23, 42, 0.88); --th-border: rgba(56, 189, 248, 0.4); --th-text: #f8fafc;
-            --th-muted: #cbd5e1; --th-accent: #38bdf8; --th-accent-light: rgba(56, 189, 248, 0.15);
-            --th-danger: #f87171; --th-danger-bg: rgba(248, 113, 113, 0.2); --th-success: #34d399; --th-success-bg: rgba(52, 211, 153, 0.15);
-            --th-input: rgba(2, 6, 23, 0.7); --th-input-border: rgba(56, 189, 248, 0.4); --th-card: rgba(2, 6, 23, 0.6);
-            --th-card-border: rgba(51, 65, 85, 0.8); --th-card-hover: rgba(15, 23, 42, 0.9);
-            --th-grad-btn: linear-gradient(to right, #38bdf8, #0284c7); --th-grad-ticket: linear-gradient(135deg, #0f172a 0%, #1e293b 45%, #020617 100%);
-            --th-modal: rgba(2, 6, 23, 0.92); --th-snow: rgba(255, 255, 255, 0.9); --th-snow-shadow: rgba(56, 189, 248, 0.4);
-            --glow-1: radial-gradient(circle, rgba(56, 189, 248, 0.2) 0%, transparent 70%); --glow-2: radial-gradient(circle, rgba(226, 232, 240, 0.15) 0%, transparent 70%);
+      });
+    };
+
+    collectZone('🏥', CONFIG.INDOOR_SLOTS, dayData.indoor);
+    collectZone('🎄', CONFIG.OUTDOOR_SLOTS, dayData.outdoor);
+
+    if (dayItems.length > 0) {
+      daySections.push(`📅 ${dateName} (${dayItems.length} รอบ)\n${dayItems.join('\n')}`);
+    } else {
+      daySections.push(`📅 ${dateName} — ยังไม่มีผู้จอง`);
+    }
+  });
+
+  const freeSlots = totalSlotsAll - totalBookedSlots;
+  const nowStr = Utilities.formatDate(new Date(), 'GMT+7', 'dd/MM/yyyy HH:mm');
+
+  const msg =
+    `📊 สรุปรายการจองประจำวัน\n` +
+    `🎄 Christmas of SHAring 2026\n` +
+    `👤 ผู้ลงทะเบียนรวม: ${uniqueBookers.size} ราย/ทีม\n` +
+    `🎟️ จองแล้ว: ${totalBookedSlots}/${totalSlotsAll} รอบ (ว่าง ${freeSlots} รอบ)\n\n` +
+    `${daySections.join('\n\n')}\n\n` +
+    `🕒 อัปเดต ณ ${nowStr} น.`;
+
+  return msg;
+}
+
+// Single report per Bangkok calendar day; checkpoint each accepted chunk.
+// If a request fails, the next watchdog run resumes the remaining chunks.
+function deliverScheduledReport_(prefix, forceNow, minimumHm, builder, allowedDay) {
+  const now = new Date();
+  const day = Utilities.formatDate(now, CONFIG.TIMEZONE, 'yyyy-MM-dd');
+  const hm = Number(Utilities.formatDate(now, CONFIG.TIMEZONE, 'HHmm'));
+  if (allowedDay && !allowedDay(day)) return {status:'not_event_day'};
+  const key = suffix => prefix + '_' + suffix;
+  if (!forceNow && hm < minimumHm) return {status:'not_due'};
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(key('SENT_DAY')) === day) return {status:'already_sent'};
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1500)) return {status:'busy'};
+  try {
+    if (props.getProperty(key('SENT_DAY')) === day) return {status:'already_sent'};
+    if (!forceNow && props.getProperty(key('ATTEMPT_DAY')) === day &&
+        now.getTime()-Number(props.getProperty(key('ATTEMPT_AT')) || 0) < 4*60*1000) return {status:'retry_wait'};
+    props.setProperties({[key('ATTEMPT_DAY')]:day, [key('ATTEMPT_AT')]:String(now.getTime())});
+    if (props.getProperty(key('DAY')) !== day) {
+      const chunks = splitTelegramText_(builder(day), 1600);
+      const oldCount = Number(props.getProperty(key('COUNT')) || 0);
+      const values = {[key('DAY')]:day, [key('COUNT')]:String(chunks.length), [key('NEXT')]:'0'};
+      chunks.forEach((chunk,i) => { values[key('PART_')+i] = chunk; });
+      props.setProperties(values);
+      for(let i=chunks.length;i<oldCount;i++) props.deleteProperty(key('PART_')+i);
+    }
+    const chatId = getTelegramChatId();
+    if (!chatId) throw new Error('TG_CHAT_ID missing');
+    const count = Number(props.getProperty(key('COUNT')) || 0);
+    let next = Number(props.getProperty(key('NEXT')) || 0);
+    if (!count || !Number.isInteger(next) || next<0 || next>count) throw new Error('Invalid summary checkpoint');
+    for (;next<count;next++) {
+      const chunk = props.getProperty(key('PART_')+next);
+      if (!chunk) throw new Error('Missing summary part '+next);
+      sendTelegramChunk_(chunk, null, chatId);
+      props.setProperty(key('NEXT'),String(next+1));
+    }
+    props.setProperties({[key('SENT_DAY')]:day, [key('LAST_OK')]:new Date().toISOString()});
+    props.deleteProperty(key('LAST_ERROR'));
+    for(let i=0;i<count;i++) props.deleteProperty(key('PART_')+i);
+    Logger.log(prefix+' accepted by Telegram: '+day);
+    return {status:'success',date:day};
+  } catch (err) {
+    props.setProperty(key('LAST_ERROR'),String(err.message || err).slice(0,500));
+    Logger.log(prefix+' failed: '+err.message);
+    throw err;
+  } finally { lock.releaseLock(); }
+}
+function deliverDailySummary_(forceNow) {
+  return deliverScheduledReport_('DAILY_SUMMARY', forceNow, 1630, buildDailySummaryMessage_);
+}
+
+// รายชื่อและรอบการแสดงจริงของวันนั้น (วันที่ 18 อ่าน Sheet เท่านั้น)
+function eventDateKey_(iso) {
+  const m = /^2026-12-(18|20|21|22|23|24|25)$/.exec(iso);
+  return m ? Number(m[1]) + ' ธ.ค. 2026' : '';
+}
+function buildTodayShowMessage_(iso) {
+  const dateName = eventDateKey_(iso);
+  if (!dateName) throw new Error('Not an event date');
+  const lines = [];
+  if (CONFIG.MANUAL_SHEETS.includes(dateName)) {
+    const sheet = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID).getSheetByName(dateName);
+    if (!sheet) throw new Error('Missing manual sheet: ' + dateName);
+    readManualSheetRows(dateName).filter(r => r.booked).forEach(r => {
+      const group = r.church !== '-' ? r.church : 'ไม่ระบุชื่อวง';
+      lines.push('• ' + r.time + ' | ' + r.zone + ' | ' + group);
+    });
+  } else {
+    const day = getDayData(fetchBookingsFromFirebase(), dateName);
+    [['indoor','🏥 อาคารหมอแวลล์',CONFIG.INDOOR_SLOTS],['outdoor','🎄 ลานหน้าโรงพยาบาล',CONFIG.OUTDOOR_SLOTS]].forEach(([zone,label,slots]) => {
+      slots.forEach(([start,end],idx) => {
+        const b = getSlotRecord(day[zone],idx);
+        if (isBooked(b)) lines.push('• '+start+'–'+end+' น. | '+label+' | '+(b.church || 'ไม่ระบุชื่อวง'));
+      });
+    });
+  }
+  return ['🎄 วงที่มาแสดงวันนี้ · Christmas of SHAring 2026','📅 '+dateName,'🎟️ '+lines.length+' รอบที่จอง','',...(lines.length?lines:['ยังไม่มีรายการจองในตาราง']), '', 'ข้อมูลตามกำหนดการล่าสุด ณ เวลาที่สร้างรายงาน'].join('\n');
+}
+function todayShowWatchdog() {
+  return deliverScheduledReport_('TODAY_SHOW',false,800,buildTodayShowMessage_,day=>Boolean(eventDateKey_(day)));
+}
+// ดูตัวอย่างข้อมูลจริงของวันที่ 18 ใน Execution log โดยไม่ส่ง Telegram
+function previewShow18() {
+  const message = buildTodayShowMessage_('2026-12-18');
+  Logger.log(message);
+  return message;
+}
+function sendDailySummary1630() { return deliverDailySummary_(false); }
+function dailySummaryWatchdog() {
+  try { refreshTelegramHealth_(false); } catch(e) { Logger.log('Telegram health check failed'); }
+  return deliverDailySummary_(false);
+}
+// Manual report: send immediately regardless of time, but still only once per day.
+function sendDailySummaryNow() { return deliverDailySummary_(true); }
+// Explicit test message, separate from the daily report.
+function testTelegramNotify() {
+  sendTelegramNotify('✅ ทดสอบระบบ Telegram · Christmas of SHAring 2026');
+  Logger.log('Telegram accepted test message');
+}
+
+// ============================================================================
+// 6. Web App Endpoints (รองรับการยิงข้อมูลตรงจากหน้าเว็บ)
+// ============================================================================
+function jsonResponse_(payload) {
+  return ContentService.createTextOutput(JSON.stringify(payload)).setMimeType(ContentService.MimeType.JSON);
+}
+function integrationHealthStatus_() {
+  const p = PropertiesService.getScriptProperties();
+  return {
+    status:'ok', schema:'sha2026-health-v1',
+    serverTime:new Date().toISOString(),
+    sheet:{lastOk:p.getProperty('LAST_SHEET_SYNC_OK') || null, failed:Boolean(p.getProperty('LAST_SHEET_SYNC_ERROR'))},
+    telegram:{state:p.getProperty('TG_HEALTH_STATE') || 'unknown',checkedAt:p.getProperty('TG_HEALTH_AT') || null,lastDailyOk:p.getProperty('DAILY_SUMMARY_LAST_OK') || null,lastShowOk:p.getProperty('TODAY_SHOW_LAST_OK') || null}
+  };
+}
+function refreshTelegramHealth_(force) {
+  const p = PropertiesService.getScriptProperties();
+  const at = Date.parse(p.getProperty('TG_HEALTH_AT') || '');
+  if (!force && Number.isFinite(at) && Date.now()-at < 4*60*1000) return;
+  let state='error';
+  try {
+    const chatId = p.getProperty('TG_CHAT_ID');
+    if (!chatId) state='missing_chat';
+    else { telegramApi_('getMe'); telegramApi_('getChat',{chat_id:chatId}); state='ok'; }
+  } catch (e) { Logger.log('Telegram health: '+e.message); }
+  p.setProperties({TG_HEALTH_STATE:state,TG_HEALTH_AT:new Date().toISOString()});
+}
+function checkIntegrationHealth() {
+  refreshTelegramHealth_(true);
+  const result=integrationHealthStatus_();
+  Logger.log(JSON.stringify(result));
+  return result;
+}
+function doGet(e) {
+  const params = e && e.parameter || {};
+  if (params.action === 'health') {
+    const data = integrationHealthStatus_();
+    // JSONP intentionally exposes only non-sensitive operational status.
+    if (params.callback) {
+      if (!/^shaHealth_[A-Za-z0-9_]{1,80}$/.test(params.callback)) return jsonResponse_({status:'error'});
+      return ContentService.createTextOutput(params.callback+'('+JSON.stringify(data)+');').setMimeType(ContentService.MimeType.JAVASCRIPT);
+    }
+    return jsonResponse_(data);
+  }
+  try { return jsonResponse_(autoSyncAndNotify()); }
+  catch (err) { return jsonResponse_({ status: 'error', message: String(err.message || err) }); }
+}
+function doOptions() {
+  return ContentService.createTextOutput('').setMimeType(ContentService.MimeType.TEXT);
+}
+function doPost(e) {
+  try {
+    if (!e || !e.postData || !e.postData.contents) throw new Error('Missing request');
+    const payload = JSON.parse(e.postData.contents);
+    if (!payload || payload.action !== 'syncAllDates') throw new Error('Invalid action');
+    // ไม่ใช้ payload.bookings หรือ notifyText จาก browser (อาจเก่าหรือถูกแก้ไข)
+    // ใช้ Firebase เป็นแหล่งข้อมูลเดียว; ตรวจแจ้งเตือนจาก snapshot จริง
+    return jsonResponse_(autoSyncAndNotify());
+  } catch (err) {
+    Logger.log('doPost sync failed: ' + err.message);
+    return jsonResponse_({ status: 'error', message: String(err.message || err) });
+  }
+}
+
+// ============================================================================
+// 7. อัปเดตตาราง Google Sheets ทั้ง 6 แผ่นงาน (20–25 ธ.ค. 2026)
+// ============================================================================
+function syncAllSheets(bookings) {
+  const ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
+
+  CONFIG.SHEET_DATES.forEach(dateName => {
+    let sheet = ss.getSheetByName(dateName);
+    if (!sheet) {
+      sheet = ss.insertSheet(dateName);
+    }
+    // อัปเดตเฉพาะช่วงตารางที่ระบบรับผิดชอบ ไม่ล้างทั้งแท็บ
+
+    const dayData = getDayData(bookings, dateName);
+    const rows = [
+      [`🎄 ตารางคิวการแสดง Christmas of SHAring 2026 — วันที่ ${dateName}`, '', '', '', '', '', '', '', ''],
+      ['สถานที่ / โซน', 'รอบเวลา', 'สถานะ', 'รหัสอ้างอิง', 'ชื่อ-นามสกุลผู้จอง', 'คริสตจักร / หน่วยงาน', 'เบอร์โทรศัพท์', 'จำนวนคน / รูปแบบและอุปกรณ์', 'เวลาที่จอง']
+    ];
+
+    const buildRows = (zoneLabel, slots, zoneData) => {
+      slots.forEach(([start, end], idx) => {
+        const b = getSlotRecord(zoneData, idx);
+        if (isBooked(b)) {
+          const attachNote = b.attachmentName ? `\n(📎 เอกสารแนบ: ${b.attachmentName})` : '';
+          rows.push([
+            zoneLabel,
+            `${start}–${end} น.`,
+            'จองแล้ว',
+            b.ref || '-',
+            b.name || '-',
+            b.church || '-',
+            "'" + (b.phone || '-'),
+            `${b.people || '-'} คน | \n${b.desc || '-'} \n(อุปกรณ์: ${b.eq || '-'})${attachNote}`,
+            b.timestamp || '-'
+          ]);
+        } else {
+          rows.push([zoneLabel, `${start}–${end} น.`, 'ว่าง', '-', '-', '-', '-', '-', '-']);
         }
-
-        body { background: var(--th-grad-body); color: var(--th-text); transition: background 0.5s ease; }
-        .bg-glow-1, .bg-glow-2 { position: fixed; width: 420px; height: 420px; pointer-events: none; z-index: 0; }
-        .bg-glow-1 { top: -120px; left: -120px; background: var(--glow-1); }
-        .bg-glow-2 { bottom: -150px; right: -120px; width: 480px; height: 480px; background: var(--glow-2); }
-        #snow-canvas, #sparkle-canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
-        #snow-canvas { z-index: 1; } #sparkle-canvas { z-index: 60; }
-        .festive-panel { background: var(--th-panel); backdrop-filter: blur(20px); border: 1px solid var(--th-border); box-shadow: 0 25px 60px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1); transition: all 0.4s; }
-        .step-section { display: none; opacity: 0; transform: translateX(38px) scale(0.98); transition: opacity 0.45s, transform 0.45s; }
-        .step-section.active { display: block; opacity: 1; transform: translateX(0) scale(1); }
-        .golden-ticket { background: var(--th-grad-ticket); border: 2px solid var(--th-accent); color: var(--th-text); position: relative; overflow: hidden; transition: all 0.4s; }
-        .golden-ticket::before { content: ''; position: absolute; top: -50%; left: -50%; width: 200%; height: 200%; background: linear-gradient(45deg, transparent 40%, rgba(255, 255, 255, 0.4) 50%, transparent 60%); animation: ticketShine 4.5s infinite linear; pointer-events: none; }
-        .golden-ticket.no-anim::before { display: none !important; }
-        @keyframes ticketShine { 0% { transform: translateX(-40%) translateY(-40%); } 100% { transform: translateX(40%) translateY(40%); } }
-        .modal-bg { background: var(--th-modal); }
-        .slot-card { transition: all 0.25s; }
-        .slot-card:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.15); }
-        .lang-btn { transition: all 0.2s; }
-        .lang-btn.active { background: var(--th-accent); color: #1a1205; font-weight: 800; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
-    </style>
-</head>
-
-<body class="py-6 px-3 sm:py-10 sm:px-6">
-
-    <div id="line-browser-blocker" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-        <div class="w-full max-w-md rounded-3xl p-6 text-center festive-panel border-2 border-th-accent shadow-2xl space-y-4">
-            <div class="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-400 text-emerald-400 text-3xl flex items-center justify-center mx-auto shadow-lg"><i class="fa-brands fa-line"></i></div>
-            <h3 class="text-xl font-extrabold text-th-text">กรุณาเปิดในเบราว์เซอร์หลัก</h3>
-            <p class="text-xs sm:text-sm text-th-muted leading-relaxed">เพื่อป้องกันปัญหาการดาวน์โหลดรูปภาพบัตรคิวไม่สำเร็จ ระบบกำลังพาท่านไปยังเบราว์เซอร์หลัก (Safari / Chrome)</p>
-            <div class="space-y-2.5 pt-2">
-                <a id="line-external-link" href="#" class="w-full py-3.5 px-5 rounded-xl bg-grad-btn text-amber-950 font-bold text-sm shadow-lg flex items-center justify-center gap-2"><i class="fa-solid fa-up-right-from-square"></i> เปิดในเบราว์เซอร์ทันที</a>
-                <button type="button" onclick="copyUrlForExternalBrowser()" class="w-full py-3 px-4 rounded-xl bg-th-input border border-th-border text-th-text font-bold text-xs flex items-center justify-center gap-2"><i class="fa-regular fa-copy text-th-accent"></i> <span id="copy-url-btn-text">คัดลอกลิงก์ไปเปิดใน Safari / Chrome</span></button>
-                <button type="button" onclick="document.getElementById('line-browser-blocker').classList.add('hidden')" class="text-[11px] text-th-muted underline opacity-75 hover:opacity-100 pt-1 block mx-auto">ใช้งานต่อใน LINE (อาจดาวน์โหลดรูปไม่ได้)</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- แถบเมนูด้านขวาบน -->
-    <div class="fixed top-3 right-3 sm:top-5 sm:right-5 z-50 flex flex-col items-end gap-2">
-        <div class="flex items-center gap-2">
-            <!-- Language Switcher -->
-            <div class="flex bg-black/30 backdrop-blur-md p-1 rounded-full border border-white/20 shadow-lg text-xs">
-                <button type="button" id="lang-btn-th" onclick="setLanguage('th')" class="lang-btn px-2.5 py-1 rounded-full text-white">TH</button>
-                <button type="button" id="lang-btn-en" onclick="setLanguage('en')" class="lang-btn px-2.5 py-1 rounded-full text-white">EN</button>
-                <button type="button" id="lang-btn-zh" onclick="setLanguage('zh')" class="lang-btn px-2.5 py-1 rounded-full text-white">中文</button>
-            </div>
-            <!-- Admin Button -->
-            <button onclick="openAdminModal()" class="bg-th-danger text-white px-3.5 py-2 rounded-full text-xs font-bold shadow-lg hover:scale-105 transition-all flex items-center gap-1.5"><i class="fa-solid fa-user-shield"></i> <span data-i18n="adminBtn">ผู้ดูแลระบบ</span></button>
-        </div>
-        <!-- Theme Switcher & Cloud Status -->
-        <div class="flex items-center gap-2">
-            <div id="sync-status-badge" class="px-2.5 py-1 rounded-full bg-black/30 backdrop-blur-md border border-white/15 text-[11px] font-bold flex items-center gap-1.5 shadow">
-                <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span id="sync-text" class="text-white/90">กำลังเชื่อมต่อ...</span>
-            </div>
-            <div class="flex gap-1.5 bg-black/20 backdrop-blur-md p-1.5 rounded-full border border-white/20 shadow-lg">
-                <button onclick="setTheme('pine')" class="w-6 h-6 rounded-full border-2 border-white shadow-md bg-[#09281f]" title="Classic Pine"></button>
-                <button onclick="setTheme('light')" class="w-6 h-6 rounded-full border-2 border-white shadow-md bg-[#fef3c7]" title="White & Gold"></button>
-                <button onclick="setTheme('midnight')" class="w-6 h-6 rounded-full border-2 border-white shadow-md bg-[#0f172a]" title="Midnight Blue"></button>
-            </div>
-        </div>
-    </div>
-
-    <div class="bg-glow-1"></div><div class="bg-glow-2"></div>
-    <canvas id="snow-canvas"></canvas><canvas id="sparkle-canvas"></canvas>
-
-    <main class="relative z-10 max-w-4xl mx-auto mt-12 sm:mt-6">
-        <header class="text-center mb-7">
-            <div class="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-th-accent-light border border-th-border text-th-text text-xs sm:text-sm font-bold tracking-wider mb-3 shadow-md">
-                <i class="fa-solid fa-star text-th-accent"></i> <span>BANGKOK CHRISTIAN HOSPITAL PRESENTS</span> <i class="fa-solid fa-star text-th-accent"></i>
-            </div>
-            <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-th-text drop-shadow-sm mb-2">🎄 Christmas of <span class="text-th-danger">SHA</span>ring 2026 🎁</h1>
-            <p class="text-th-muted text-sm sm:text-base max-w-2xl mx-auto font-medium">
-                <span data-i18n="headerSubtitle">ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน</span>
-                <span class="block text-xs sm:text-sm mt-1 text-th-accent font-bold" data-i18n="headerDateRange">📅 จัดแสดงระหว่างวันที่ 20–25 ธันวาคม 2026</span>
-            </p>
-            <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                <button type="button" onclick="openScheduleModal()" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-th-input hover:bg-th-accent-light border border-th-border text-sm text-th-text font-bold transition shadow-md"><i class="fa-solid fa-calendar-days text-th-accent"></i> <span data-i18n="checkScheduleBtn">ตรวจสอบตารางคิว / แก้ไขข้อมูลการจอง</span></button>
-                <button type="button" onclick="openWelcomeVenueModal(true)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-th-card hover:bg-th-accent-light border border-th-border text-xs sm:text-sm text-th-text font-bold transition shadow-md"><i class="fa-solid fa-location-dot text-th-accent"></i> <span data-i18n="viewVenueBtn">ดูสถานที่ & รอบเวลา</span></button>
-            </div>
-        </header>
-
-        <!-- Today's performance board: visible only on the official event dates -->
-        <section id="today-show-board" class="hidden festive-panel rounded-3xl p-5 sm:p-7 mb-6 border-2 border-th-accent" aria-labelledby="today-show-title">
-            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
-                <div>
-                    <div class="inline-flex items-center gap-2 text-xs font-bold text-th-accent mb-2"><i class="fa-solid fa-music"></i><span data-i18n="todayShowBadge">CHRISTMAS LIVE SCHEDULE</span></div>
-                    <h2 id="today-show-title" class="text-2xl sm:text-3xl font-extrabold text-th-text" data-i18n="todayShowTitle">วันนี้มีวงไหนมาแสดงบ้าง?</h2>
-                    <p id="today-show-date" class="text-sm text-th-accent font-bold mt-1"></p>
-                </div>
-                <span id="today-show-count" class="rounded-full px-3 py-1.5 bg-th-accent-light border border-th-border text-sm font-bold text-th-accent"></span>
-            </div>
-            <p id="today-show-status" class="text-xs text-th-muted mb-3" aria-live="polite"></p>
-            <div id="today-show-lists" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
-            <p data-i18n="todayShowNote" class="text-xs text-th-muted mt-4">แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง</p>
-        </section>
-
-        <section class="festive-panel rounded-3xl overflow-hidden">
-            <div class="p-5 sm:p-8 md:p-10">
-                <!-- Stepper -->
-                <div class="mb-8">
-                    <div class="relative flex items-center justify-between max-w-3xl mx-auto">
-                        <div class="absolute left-0 top-5 transform -translate-y-1/2 w-full h-1.5 bg-th-input-border opacity-30 rounded-full z-0"></div>
-                        <div id="stepper-fill" class="absolute left-0 top-5 transform -translate-y-1/2 h-1.5 bg-grad-btn rounded-full z-0 transition-all duration-500" style="width: 0%;"></div>
-                        <button type="button" class="relative z-10 flex flex-col items-center"><div id="step-circle-1" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm"><i class="fa-solid fa-user-pen"></i></div><span id="step-label-1" data-i18n="step1Short" class="mt-2 text-xs font-semibold">1. ผู้จอง</span></button>
-                        <button type="button" class="relative z-10 flex flex-col items-center"><div id="step-circle-2" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm"><i class="fa-solid fa-calendar-days"></i></div><span id="step-label-2" data-i18n="step2Short" class="mt-2 text-xs font-semibold">2. วัน & เวลา</span></button>
-                        <button type="button" class="relative z-10 flex flex-col items-center"><div id="step-circle-3" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm"><i class="fa-solid fa-masks-theater"></i></div><span id="step-label-3" data-i18n="step3Short" class="mt-2 text-xs font-semibold">3. รูปแบบ</span></button>
-                        <button type="button" class="relative z-10 flex flex-col items-center"><div id="step-circle-4" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm"><i class="fa-solid fa-users"></i></div><span id="step-label-4" data-i18n="step4Short" class="mt-2 text-xs font-semibold">4. จำนวนคน</span></button>
-                        <button type="button" class="relative z-10 flex flex-col items-center"><div id="step-circle-5" class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm"><i class="fa-solid fa-ticket"></i></div><span id="step-label-5" data-i18n="step5Short" class="mt-2 text-xs font-semibold">5. ยืนยัน</span></button>
-                    </div>
-                </div>
-
-                <!-- Alert -->
-                <div id="alert-box" class="hidden mb-6 p-4 rounded-2xl border shadow-sm flex items-center justify-between gap-3 transition-all"><div class="flex items-center gap-3"><i id="alert-icon" class="text-lg"></i><span id="alert-text" class="text-sm font-medium"></span></div><button type="button" onclick="hideAlert()" class="opacity-70 hover:opacity-100 text-sm px-2"><i class="fa-solid fa-xmark"></i></button></div>
-
-                <!-- STEP 1 -->
-                <div id="step-1" class="step-section active">
-                    <div class="max-w-xl mx-auto">
-                        <div class="text-center mb-6">
-                            <span data-i18n="step1Badge" class="inline-block px-3.5 py-1 rounded-full bg-th-accent-light text-th-text text-xs font-bold mb-2 border border-th-border">ขั้นตอนที่ 1 จาก 5</span>
-                            <h2 class="text-xl sm:text-2xl font-bold text-th-text flex items-center justify-center gap-2"><i class="fa-solid fa-address-card text-th-accent"></i> <span data-i18n="step1Title">ข้อมูลผู้จอง</span></h2>
-                        </div>
-                        <form id="step1-form" class="space-y-5" novalidate>
-                            <div><label class="block text-sm font-bold text-th-text mb-1.5"><span data-i18n="labelName">1. ชื่อ-นามสกุล ผู้จอง</span> <span class="text-th-danger">*</span></label>
-                                <input id="guest-name" type="text" maxlength="60" required data-i18n-placeholder="phName" placeholder="เช่น คุณสมชาย ใจดี" class="w-full p-3.5 rounded-xl bg-th-input border border-th-input-border text-th-text focus:border-th-accent focus:outline-none">
-                            </div>
-                            <div><label class="block text-sm font-bold text-th-text mb-1.5"><span data-i18n="labelChurch">2. คริสตจักร / หน่วยงาน</span> <span class="text-th-danger">*</span></label>
-                                <input id="guest-church" type="text" maxlength="80" required data-i18n-placeholder="phChurch" placeholder="ระบุชื่อคริสตจักร หรือ หน่วยงาน" class="w-full p-3.5 rounded-xl bg-th-input border border-th-input-border text-th-text focus:border-th-accent focus:outline-none">
-                            </div>
-                            <div><label class="block text-sm font-bold text-th-text mb-1.5"><span data-i18n="labelPhone">3. เบอร์โทรศัพท์ติดต่อ</span> <span class="text-th-danger">*</span></label>
-                                <input id="guest-phone" type="tel" maxlength="12" required data-i18n-placeholder="phPhone" placeholder="เช่น 081-234-5678" class="w-full p-3.5 rounded-xl bg-th-input border border-th-input-border text-th-text focus:border-th-accent focus:outline-none">
-                                <p class="text-xs text-th-muted mt-1.5"><i class="fa-solid fa-key text-th-accent mr-1"></i><span data-i18n="phoneHint">เบอร์โทรศัพท์จะใช้เป็นรหัสยืนยันหากต้องการแก้ไข/ยกเลิกในภายหลัง</span></p>
-                            </div>
-                            <button type="submit" class="w-full py-4 px-6 rounded-xl bg-grad-btn font-bold text-base shadow-lg text-amber-950 mt-4"><span data-i18n="btnNextStep2">ถัดไป: เลือกวันที่ สถานที่ และเวลา</span> <i class="fa-solid fa-arrow-right"></i></button>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- STEP 2 -->
-                <div id="step-2" class="step-section">
-                    <div class="text-center mb-6">
-                        <span data-i18n="step2Badge" class="inline-block px-3.5 py-1 rounded-full bg-th-accent-light text-th-text text-xs font-bold mb-2 border border-th-border">ขั้นตอนที่ 2 จาก 5</span>
-                        <h2 data-i18n="step2Title" class="text-xl sm:text-2xl font-bold text-th-text">เลือกวันที่ สถานที่ และรอบเวลา</h2>
-                        <p data-i18n="step2MultiHint" class="text-sm text-th-accent font-bold mt-1">(ท่านสามารถคลิกเลือกได้หลายรอบเวลาพร้อมกัน)</p>
-                    </div>
-                    <div class="mb-5"><label class="block text-sm font-bold text-th-text mb-2"><i class="fa-regular fa-calendar-days text-th-accent mr-1"></i> <span data-i18n="labelSelectDate">1. เลือกวันที่ (20 - 25 ธ.ค. 2026)</span> <span class="text-th-danger">*</span></label>
-                        <select id="booking-date" onchange="onDateChange()" class="w-full p-3.5 rounded-xl bg-th-input border border-th-input-border text-th-text font-bold text-base focus:outline-none focus:border-th-accent">
-                            <option value="20 ธ.ค. 2026">20 ธ.ค. 2026</option><option value="21 ธ.ค. 2026">21 ธ.ค. 2026</option>
-                            <option value="22 ธ.ค. 2026">22 ธ.ค. 2026</option><option value="23 ธ.ค. 2026">23 ธ.ค. 2026</option>
-                            <option value="24 ธ.ค. 2026">24 ธ.ค. 2026 (Christmas Eve)</option><option value="25 ธ.ค. 2026" selected>25 ธ.ค. 2026 (Christmas Day)</option>
-                        </select>
-                    </div>
-                    <div class="mb-6"><label class="block text-sm font-bold text-th-text mb-2"><i class="fa-solid fa-location-dot text-th-accent mr-1"></i> <span data-i18n="labelSelectVenue">2. เลือกสถานที่</span> <span class="text-th-danger">*</span></label>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <button type="button" id="zone-btn-indoor" onclick="selectZone('indoor')" class="text-left p-4 rounded-2xl border transition-all bg-th-card">
-                                <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl bg-th-input text-th-accent flex items-center justify-center text-xl">🏥</div><div class="flex-1"><h4 data-i18n="venueIndoorTitle" class="font-bold text-sm">อาคารหมอแวลล์ (ภายในอาคาร)</h4><p data-i18n="venueIndoorSub" class="text-xs text-th-muted">รพ.กรุงเทพคริสเตียน</p></div><span id="zone-avail-indoor" class="text-xs font-bold px-2 py-0.5 rounded"></span></div>
-                            </button>
-                            <button type="button" id="zone-btn-outdoor" onclick="selectZone('outdoor')" class="text-left p-4 rounded-2xl border transition-all bg-th-card">
-                                <div class="flex items-center gap-3"><div class="w-10 h-10 rounded-xl bg-th-input text-th-accent flex items-center justify-center text-xl">🎄</div><div class="flex-1"><h4 data-i18n="venueOutdoorTitle" class="font-bold text-sm">หน้า รพ. (ภายนอกอาคาร)</h4><p data-i18n="venueOutdoorSub" class="text-xs text-th-muted">ลานด้านหน้าติดถนนสีลม</p></div><span id="zone-avail-outdoor" class="text-xs font-bold px-2 py-0.5 rounded"></span></div>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="mb-6"><div class="flex justify-between items-center mb-3"><h3 class="font-bold"><span data-i18n="labelSelectSlot">3. เลือกรอบเวลา</span> <span id="slot-zone-pill" class="text-xs px-2 py-1 bg-th-accent-light rounded-full border border-th-border ml-2"></span></h3><span id="selected-slots-count" class="text-xs font-bold text-th-accent">เลือกแล้ว 0 รอบ</span></div>
-                        <div id="slots-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5"></div>
-                    </div>
-                    <div class="flex justify-between gap-4 mt-4 border-t border-th-border pt-4">
-                        <button type="button" onclick="goToStep(1)" class="w-full px-5 py-3.5 rounded-xl bg-th-input border border-th-border font-bold flex justify-center items-center gap-2"><i class="fa-solid fa-arrow-left"></i> <span data-i18n="btnBack">ย้อนกลับ</span></button>
-                        <button type="button" onclick="handleStep2Next()" class="w-full px-7 py-3.5 rounded-xl bg-grad-btn text-amber-950 font-bold shadow-lg flex justify-center items-center gap-2"><span data-i18n="btnNextStep3">ถัดไป: รูปแบบการแสดง</span> <i class="fa-solid fa-arrow-right"></i></button>
-                    </div>
-                </div>
-
-                <!-- STEP 3 -->
-                <div id="step-3" class="step-section">
-                    <div class="max-w-2xl mx-auto">
-                        <div class="text-center mb-6">
-                            <span data-i18n="step3Badge" class="inline-block px-3.5 py-1 rounded-full bg-th-accent-light text-th-text text-xs font-bold mb-2 border border-th-border">ขั้นตอนที่ 3 จาก 5</span>
-                            <h2 class="text-xl sm:text-2xl font-bold text-th-text"><i class="fa-solid fa-masks-theater text-th-accent"></i> <span data-i18n="step3Title">รูปแบบการแสดง</span></h2>
-                        </div>
-                        <div class="mb-4">
-                            <label data-i18n="labelQuickTags" class="block text-sm font-bold text-th-muted mb-2">ตัวอย่าง (คลิกเพื่อเพิ่มข้อความ):</label>
-                            <div id="performance-tags-container" class="flex flex-wrap gap-2"></div>
-                        </div>
-                        <div class="mb-5">
-                            <label class="block text-sm font-bold text-th-text mb-2"><span data-i18n="labelPerfDesc">รายละเอียดรูปแบบการแสดงคร่าวๆ</span> <span class="text-th-danger">*</span></label>
-                            <p data-i18n="perfEquipmentHint" class="text-xs sm:text-sm text-th-accent mb-2">กรุณาระบุเพิ่มเติมว่าต้องการให้ทางโรงพยาบาลจัดเตรียมอุปกรณ์อะไรบ้าง</p>
-                            <textarea id="performance-desc" rows="4" required data-i18n-placeholder="phPerfDesc" placeholder="เช่น ร้องเพลงประสานเสียง 5 เพลง ต้องการไมโครโฟน 4 ตัว ขาตั้งไมโครโฟน และเก้าอี้ 10 ตัว" class="w-full p-4 rounded-xl bg-th-input border border-th-input-border focus:border-th-accent focus:outline-none"></textarea>
-                        </div>
-
-                        <!-- แนบเอกสารรายละเอียดการแสดงเพิ่มเติม (ไม่บังคับ) -->
-                        <div class="mb-6">
-                            <label class="block text-sm font-bold text-th-text mb-2">
-                                <i class="fa-solid fa-paperclip text-th-accent mr-1"></i>
-                                <span data-i18n="labelAttachFile">แนบเอกสารรายละเอียดการแสดงเพิ่มเติม (ไม่บังคับ)</span>
-                            </label>
-                            <input type="file" id="perf-file-input" class="hidden" accept=".pdf,.doc,.docx,image/*" onchange="handleFileSelect(event)">
-                            <div id="perf-file-dropzone" onclick="document.getElementById('perf-file-input').click()" class="cursor-pointer p-4 rounded-xl border-2 border-dashed border-th-input-border bg-th-input/60 hover:border-th-accent hover:bg-th-accent-light/20 transition flex flex-col sm:flex-row items-center justify-between gap-3">
-                                <div class="flex items-center gap-3 text-center sm:text-left">
-                                    <div class="w-10 h-10 rounded-xl bg-th-accent-light text-th-accent flex items-center justify-center shrink-0">
-                                        <i class="fa-solid fa-file-arrow-up text-lg"></i>
-                                    </div>
-                                    <div>
-                                        <div data-i18n="attachChooseBtn" class="text-sm font-bold text-th-text">คลิกเพื่อเลือกไฟล์เอกสาร (ไม่บังคับ)</div>
-                                        <div data-i18n="attachFileHint" class="text-[11px] text-th-muted">รองรับ PDF, รูปภาพ (JPG/PNG), Word (DOC/DOCX) ขนาดไม่เกิน 3 MB</div>
-                                    </div>
-                                </div>
-                                <span class="px-3.5 py-1.5 rounded-lg bg-th-card border border-th-border text-xs font-bold text-th-accent shrink-0">Browse</span>
-                            </div>
-                            <div id="perf-file-preview" class="hidden mt-2 p-3 rounded-xl bg-th-accent-light border border-th-accent/60 flex items-center justify-between gap-3">
-                                <div class="flex items-center gap-2.5 min-w-0">
-                                    <i class="fa-solid fa-file-lines text-th-accent text-lg shrink-0"></i>
-                                    <div class="min-w-0">
-                                        <div id="perf-file-name" class="text-xs sm:text-sm font-bold text-th-text truncate"></div>
-                                        <div id="perf-file-size" class="text-[11px] text-th-muted"></div>
-                                    </div>
-                                </div>
-                                <button type="button" onclick="clearSelectedFile()" class="px-3 py-1.5 rounded-lg bg-th-danger text-white text-xs font-bold shrink-0 hover:brightness-110 transition">
-                                    <i class="fa-solid fa-xmark mr-1"></i><span data-i18n="attachRemoveBtn">ลบไฟล์</span>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="flex justify-between gap-4 border-t border-th-border pt-4">
-                            <button type="button" onclick="goToStep(2)" class="w-full px-5 py-3.5 rounded-xl bg-th-input border border-th-border font-bold flex justify-center items-center gap-2"><i class="fa-solid fa-arrow-left"></i> <span data-i18n="btnBack">ย้อนกลับ</span></button>
-                            <button type="button" onclick="handleStep3Next()" class="w-full px-7 py-3.5 rounded-xl bg-grad-btn text-amber-950 font-bold shadow-lg flex justify-center items-center gap-2"><span data-i18n="btnNextStep4">ถัดไป: จำนวนคน</span> <i class="fa-solid fa-arrow-right"></i></button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- STEP 4 -->
-                <div id="step-4" class="step-section">
-                    <div class="max-w-2xl mx-auto">
-                        <div class="text-center mb-6">
-                            <span data-i18n="step4Badge" class="inline-block px-3.5 py-1 rounded-full bg-th-accent-light text-th-text text-xs font-bold mb-2 border border-th-border">ขั้นตอนที่ 4 จาก 5</span>
-                            <h2 class="text-xl sm:text-2xl font-bold text-th-text"><i class="fa-solid fa-users text-th-accent"></i> <span data-i18n="step4Title">จำนวนผู้แสดงและอุปกรณ์</span></h2>
-                        </div>
-                        <div class="mb-5"><label class="block text-sm font-bold mb-2"><span data-i18n="labelPeopleCount">1. จำนวนผู้แสดง (คน)</span> <span class="text-th-danger">*</span></label>
-                            <div class="flex flex-wrap gap-2 mb-3">
-                                <button type="button" onclick="setPerfCount(5)" class="px-4 py-2 rounded-lg border bg-th-card font-medium hover:bg-th-accent-light">1-5</button>
-                                <button type="button" onclick="setPerfCount(10)" class="px-4 py-2 rounded-lg border bg-th-card font-medium hover:bg-th-accent-light">6-10</button>
-                                <button type="button" onclick="setPerfCount(20)" class="px-4 py-2 rounded-lg border bg-th-card font-medium hover:bg-th-accent-light">11-20</button>
-                            </div>
-                            <input id="perf-count" type="number" min="1" required oninput="renderAll()" data-i18n-placeholder="phPeopleCount" placeholder="พิมพ์จำนวนคน (เช่น 12)" class="w-full p-3.5 rounded-xl bg-th-input border border-th-input-border text-th-text font-bold">
-                        </div>
-                        <div class="mb-6"><label data-i18n="labelEquipment" class="block text-sm font-bold mb-2">2. เลือกอุปกรณ์ที่ต้องการใช้ (ถ้ามี):</label>
-                            <div id="equipment-chips-container" class="grid grid-cols-2 gap-2.5 mb-3"></div>
-                            <textarea id="equipment-notes" rows="2" data-i18n-placeholder="phEqNotes" placeholder="หมายเหตุเพิ่มเติม..." class="w-full p-3.5 rounded-xl bg-th-input border border-th-input-border"></textarea>
-                        </div>
-                        <div class="mb-6 p-4 rounded-2xl bg-th-card border shadow-sm">
-                            <h3 class="font-bold mb-2 border-b border-th-border pb-2"><i class="fa-solid fa-clipboard-check text-th-accent"></i> <span data-i18n="reviewHeading">ตรวจสอบข้อมูลก่อนยืนยัน</span></h3>
-                            <div class="grid grid-cols-2 gap-2 text-sm">
-                                <div><span data-i18n="reviewBookerLabel" class="text-th-muted block text-xs">ผู้จอง:</span> <strong id="review-booker" class="text-th-accent"></strong></div>
-                                <div><span data-i18n="reviewPeopleLabel" class="text-th-muted block text-xs">จำนวนผู้แสดง:</span> <strong id="review-people"></strong></div>
-                                <div class="col-span-2 mt-2"><span data-i18n="reviewTimeLabel" class="text-th-muted block text-xs">วันที่และรอบเวลาที่เลือกทั้งหมด:</span><div id="review-time" class="bg-th-input p-2 rounded mt-1 font-bold"></div></div>
-                                <div id="review-attach-row" class="col-span-2 mt-1 hidden"><span data-i18n="reviewAttachLabel" class="text-th-muted block text-xs">เอกสารแนบ:</span><div id="review-attach" class="text-xs font-bold text-th-accent mt-0.5 truncate"></div></div>
-                            </div>
-                        </div>
-                        <div class="flex justify-between gap-4 pt-4 border-t border-th-border">
-                            <button type="button" onclick="goToStep(3)" class="w-full px-5 py-3.5 rounded-xl bg-th-input border border-th-border font-bold flex justify-center items-center gap-2"><i class="fa-solid fa-arrow-left"></i> <span data-i18n="btnBack">ย้อนกลับ</span></button>
-                            <button type="button" id="submit-final-btn" onclick="submitFinalBooking()" class="w-full px-8 py-4 rounded-xl bg-th-danger text-white font-bold shadow-xl hover:brightness-110 flex justify-center items-center gap-2"><i class="fa-solid fa-check-double"></i> <span data-i18n="btnConfirmBooking">ยืนยันการจองทั้งหมด</span></button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- STEP 5 -->
-                <div id="step-5" class="step-section">
-                    <div class="max-w-2xl mx-auto">
-                        <div class="text-center mb-6">
-                            <div class="w-16 h-16 rounded-full bg-th-success text-white text-3xl flex items-center justify-center mx-auto mb-3 shadow-lg"><i class="fa-solid fa-check"></i></div>
-                            <h2 data-i18n="step5Title" class="text-2xl sm:text-3xl font-bold">จองรอบเวลาสำเร็จ!</h2>
-                            <p id="auto-dl-msg" class="text-sm text-th-success mt-2 font-bold"><i class="fa-solid fa-spinner fa-spin mr-1"></i> ระบบกำลังดาวน์โหลดรูปภาพบัตรคิวลงเครื่อง...</p>
-                        </div>
-
-                        <!-- บัตรคิว Golden Pass -->
-                        <div id="ticket-capture-area" class="golden-ticket rounded-3xl p-6 sm:p-8 shadow-2xl mb-6 mx-auto">
-                            <div class="flex justify-between items-center border-b border-th-text/20 pb-4 mb-4 gap-3">
-                                <div>
-                                    <div class="text-xs font-bold uppercase tracking-widest opacity-80"><i class="fa-solid fa-star text-th-accent"></i> CHRISTMAS OF SHARING 2026</div>
-                                    <h3 class="text-base font-extrabold mt-1 text-th-accent" id="ticket-date-display"></h3>
-                                </div>
-                                <div class="bg-th-accent text-amber-950 px-4 py-2 rounded-xl text-sm font-extrabold shadow-md" id="ticket-time-summary"></div>
-                            </div>
-                            <div class="grid grid-cols-2 gap-4">
-                                <div class="col-span-2"><div data-i18n="ticketChurchLabel" class="text-xs opacity-75">คริสตจักร/หน่วยงาน</div><div id="ticket-church" class="text-lg font-bold"></div></div>
-                                <div class="col-span-1"><div data-i18n="ticketBookerLabel" class="text-xs opacity-70">ผู้จอง / เบอร์โทร</div><div id="ticket-name-phone" class="font-semibold text-sm"></div></div>
-                                <div class="col-span-1"><div data-i18n="ticketPeopleRefLabel" class="text-xs opacity-70">จำนวนคน / รหัสอ้างอิง</div><div><span id="ticket-people" class="font-bold"></span> · <span id="ticket-ref" class="text-xs opacity-80"></span></div></div>
-                                <div class="col-span-2"><div data-i18n="ticketTimeListLabel" class="text-xs opacity-70 mb-1">รายละเอียดสถานที่และเวลา</div><div id="ticket-time-list" class="text-sm font-bold text-th-accent bg-black/25 p-3 rounded-xl border border-th-border"></div></div>
-                                <div class="col-span-2"><div data-i18n="ticketPerfLabel" class="text-xs opacity-70">รูปแบบการแสดง & อุปกรณ์</div><div id="ticket-performance" class="text-sm"></div></div>
-                                <div id="ticket-attach-row" class="col-span-2 hidden"><div data-i18n="reviewAttachLabel" class="text-xs opacity-70">เอกสารแนบ</div><div id="ticket-attach-name" class="text-xs font-bold text-th-accent truncate"></div></div>
-                                <!-- เวลาที่ทำการจอง (Timestamp) -->
-                                <div class="col-span-2 mt-2 pt-3 border-t border-th-text/20 text-center">
-                                    <div class="text-xs opacity-70"><i class="fa-regular fa-clock"></i> <span data-i18n="registeredAtPrefix">ลงทะเบียนเมื่อ:</span></div>
-                                    <div id="ticket-timestamp" class="text-sm font-bold opacity-90 mt-0.5 text-th-accent"></div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="flex gap-3 justify-center">
-                            <button type="button" onclick="downloadTicketImage(false)" class="px-5 py-3.5 rounded-xl bg-th-input border border-th-border font-bold shadow hover:bg-th-accent-light text-sm flex items-center justify-center gap-2"><i class="fa-solid fa-download text-th-accent"></i> <span id="dl-btn-text" data-i18n="btnDownloadAgain">โหลดรูปอีกครั้ง</span></button>
-                            <button type="button" onclick="resetForNewPerson()" class="px-6 py-3.5 rounded-xl bg-grad-btn text-amber-950 font-bold shadow-lg text-base w-full sm:w-auto flex items-center justify-center gap-2"><i class="fa-solid fa-house"></i> <span data-i18n="btnFinishHome">เสร็จสิ้น · กลับหน้าแรก</span></button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <!-- MODAL แจ้งสถานที่และรอบเวลาการแสดงก่อนลงทะเบียน -->
-    <div id="welcome-venue-modal" class="fixed inset-0 z-[90] hidden flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
-        <div class="w-full max-w-lg rounded-3xl overflow-hidden shadow-2xl festive-panel border-2 border-th-accent">
-            <div class="p-5 border-b border-th-border flex items-center justify-between bg-th-input/80">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-th-accent text-amber-950 flex items-center justify-center text-lg shadow">
-                        <i class="fa-solid fa-bullhorn"></i>
-                    </div>
-                    <div>
-                        <h3 data-i18n="welcomeTitle" class="font-extrabold text-base sm:text-lg text-th-text leading-tight">สถานที่และรอบเวลาการแสดง</h3>
-                        <p data-i18n="welcomeSub" class="text-[11px] text-th-muted">Christmas of SHAring 2026 (20–25 ธ.ค. 2026)</p>
-                    </div>
-                </div>
-                <button type="button" onclick="closeWelcomeVenueModal(false)" class="w-8 h-8 rounded-full bg-th-card hover:bg-th-danger hover:text-white transition flex items-center justify-center">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
-            </div>
-
-            <div class="p-5 space-y-3.5 text-sm">
-                <p data-i18n="welcomeIntro" class="text-xs text-th-muted">กรุณาตรวจสอบสถานที่และช่วงเวลาที่เปิดรับสมัครก่อนเริ่มลงทะเบียน:</p>
-
-                <!-- สถานที่ 1 -->
-                <div class="p-4 rounded-2xl bg-th-card border border-th-border flex items-start gap-3.5">
-                    <div class="w-11 h-11 rounded-xl bg-th-input text-2xl flex items-center justify-center shrink-0">🏥</div>
-                    <div class="flex-1">
-                        <h4 data-i18n="welcomeVenue1Title" class="font-bold text-th-text text-sm sm:text-base">1. อาคารหมอแวลล์ (ภายในอาคาร)</h4>
-                        <p class="text-xs text-th-accent font-bold mt-1">
-                            <i class="fa-regular fa-clock mr-1"></i> <span data-i18n="welcomeVenue1Time">เวลา 09.00 – 15.00 น. (รอบละ 30 นาที)</span>
-                        </p>
-                        <p data-i18n="welcomeVenue1Sub" class="text-[11px] text-th-muted mt-0.5">โรงพยาบาลกรุงเทพคริสเตียน • พักเที่ยง 12.00 – 13.00 น.</p>
-                    </div>
-                </div>
-
-                <!-- สถานที่ 2 -->
-                <div class="p-4 rounded-2xl bg-th-card border border-th-border flex items-start gap-3.5">
-                    <div class="w-11 h-11 rounded-xl bg-th-input text-2xl flex items-center justify-center shrink-0">🎄</div>
-                    <div class="flex-1">
-                        <h4 data-i18n="welcomeVenue2Title" class="font-bold text-th-text text-sm sm:text-base">2. ลานหน้าโรงพยาบาล (ภายนอกอาคาร)</h4>
-                        <p class="text-xs text-th-accent font-bold mt-1">
-                            <i class="fa-regular fa-clock mr-1"></i> <span data-i18n="welcomeVenue2Time">เวลา 17.00 – 20.00 น. (รอบละ 30 นาที)</span>
-                        </p>
-                        <p data-i18n="welcomeVenue2Sub" class="text-[11px] text-th-muted mt-0.5">ลานด้านหน้าโรงพยาบาล ติดถนนสีลม</p>
-                    </div>
-                </div>
-
-                <!-- หมายเหตุเพิ่มเติม -->
-                <div class="p-3.5 rounded-xl bg-th-accent-light border border-th-border text-xs text-th-text leading-relaxed flex items-start gap-2.5">
-                    <i class="fa-solid fa-circle-info text-th-accent mt-0.5 shrink-0"></i>
-                    <span><strong data-i18n="welcomeNoteLabel">หมายเหตุ:</strong> <span data-i18n="welcomeNoteText">ผู้สมัครสามารถจองรอบการใช้งานได้มากกว่า 30 นาที ทั้งนี้ ขึ้นอยู่กับความพร้อมและช่วงเวลาที่เปิดให้บริการ โดยต้องตรวจสอบสถานะว่างของช่วงเวลาที่ต้องการจองก่อนยืนยันการลงทะเบียน</span></span>
-                </div>
-            </div>
-
-            <div class="p-4 border-t border-th-border bg-th-input/60 flex flex-col sm:flex-row items-center justify-between gap-2.5">
-                <button type="button" onclick="closeWelcomeVenueModal(true)" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-th-card border border-th-border text-th-muted hover:text-th-text hover:border-th-accent font-bold text-xs transition flex items-center justify-center gap-1.5">
-                    <i class="fa-regular fa-eye-slash"></i>
-                    <span data-i18n="welcomeHideToday">ไม่ต้องแสดงอีกในวันนี้</span>
-                </button>
-                <button type="button" onclick="closeWelcomeVenueModal(false)" data-i18n="welcomeStartBtn" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-grad-btn text-amber-950 font-bold text-sm shadow-lg hover:brightness-105 transition">
-                    รับทราบ · เริ่มลงทะเบียน
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODAL ตรวจสอบคิว (Public) แบบดีไซน์ใหม่ (Glassmorphism + Card) -->
-    <div id="schedule-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-md">
-        <div class="w-full max-w-5xl max-h-[90vh] rounded-3xl overflow-hidden flex flex-col shadow-2xl modal-bg border border-th-border/40">
-            <div class="flex items-center justify-between p-5 border-b border-th-border/30 bg-th-panel/90 backdrop-blur-lg">
-                <div>
-                    <h3 class="font-extrabold text-xl text-th-text flex items-center gap-2.5"><i class="fa-solid fa-calendar-check text-th-accent text-2xl"></i> <span data-i18n="modalScheduleTitle">ตรวจสอบตารางคิวการแสดง</span></h3>
-                    <p data-i18n="modalScheduleSub" class="text-[11px] sm:text-xs text-th-muted mt-1 font-medium">แสดงชื่อผู้จองและเบอร์โทรศัพท์ 4 หลักท้าย · กดปุ่มแก้ไขและกรอกเบอร์เต็มเพื่อจัดการข้อมูล</p>
-                </div>
-                <button onclick="closeScheduleModal()" class="w-10 h-10 rounded-full bg-th-input/50 border border-th-border/50 text-th-text hover:bg-th-danger hover:border-th-danger hover:text-white transition-all flex items-center justify-center shadow-sm"><i class="fa-solid fa-xmark text-lg"></i></button>
-            </div>
-            <!-- พื้นที่แสดงข้อมูลคิว -->
-            <div class="p-4 sm:p-6 overflow-y-auto flex-1 bg-gradient-to-b from-th-panel/80 to-th-input/90 relative">
-                <div id="user-results" class="relative z-10"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODAL ยืนยันเบอร์และแก้ไขคิว (User) -->
-    <div id="user-self-edit-modal" class="fixed inset-0 z-[65] hidden flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-        <div class="w-full max-w-lg rounded-2xl overflow-hidden flex flex-col shadow-2xl modal-bg border border-th-border">
-            <div class="p-4 border-b border-th-border flex justify-between items-center bg-th-input">
-                <h3 class="font-bold"><i class="fa-solid fa-user-check text-th-accent mr-2"></i><span data-i18n="userEditModalTitle">แก้ไข / ยกเลิกการจองของคุณ</span></h3>
-                <button onclick="closeUserSelfEditModal()" class="hover:text-th-danger"><i class="fa-solid fa-xmark text-lg"></i></button>
-            </div>
-            
-            <!-- Step 1: ยืนยันเบอร์ -->
-            <div id="user-verify-step" class="p-5 space-y-4">
-                <div class="p-3.5 rounded-xl bg-th-accent-light border border-th-border text-xs"><div id="user-verify-slot-info" class="font-bold text-th-accent text-sm mb-1"></div><div id="user-verify-booker-hint" class="text-th-text opacity-90"></div></div>
-                <div><label data-i18n="userVerifyLabel" class="block text-sm font-bold mb-1.5">กรุณากรอกเบอร์โทรศัพท์เต็มที่ใช้จองรอบนี้เพื่อยืนยันตัวตน:</label><input id="user-verify-phone-input" type="tel" maxlength="12" class="w-full p-3 rounded-xl bg-th-input border text-center tracking-wider focus:outline-none focus:border-th-accent"><p id="user-verify-error" data-i18n="userVerifyError" class="text-th-danger text-xs font-bold mt-2 hidden">เบอร์โทรศัพท์ไม่ตรงกับข้อมูลที่ลงทะเบียนไว้</p></div>
-                <div class="flex gap-2"><button type="button" onclick="closeUserSelfEditModal()" data-i18n="btnCancel" class="flex-1 py-2.5 rounded-xl border border-th-border font-bold text-sm bg-th-card">ยกเลิก</button><button type="button" onclick="confirmUserPhoneVerification()" class="flex-1 py-2.5 rounded-xl bg-grad-btn text-amber-950 font-bold text-sm shadow"><i class="fa-solid fa-unlock-keyhole mr-1"></i> <span data-i18n="btnVerifyPhone">ยืนยันเบอร์โทรศัพท์</span></button></div>
-            </div>
-
-            <!-- Step 2: แก้ไข/ดึงรูป/ลบ -->
-            <form id="user-self-edit-form" class="p-5 space-y-3 overflow-y-auto max-h-[75vh] hidden">
-                <input type="hidden" id="user-edit-date"><input type="hidden" id="user-edit-zone"><input type="hidden" id="user-edit-idx">
-                <div class="p-2.5 rounded-lg bg-th-success-bg border border-th-success text-th-success text-xs font-bold flex items-center gap-2"><i class="fa-solid fa-circle-check"></i> <span data-i18n="verifiedSuccessBadge">ยืนยันเบอร์โทรศัพท์สำเร็จ สามารถแก้ไขหรือยกเลิกการจองด้านล่างได้</span></div>
-                
-                <div><label data-i18n="labelName" class="block text-xs font-bold mb-1">ชื่อ-นามสกุล ผู้จอง</label><input id="user-edit-name" type="text" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label data-i18n="labelChurch" class="block text-xs font-bold mb-1">คริสตจักร / หน่วยงาน</label><input id="user-edit-church" type="text" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label data-i18n="labelPhone" class="block text-xs font-bold mb-1">เบอร์โทรศัพท์ติดต่อ</label><input id="user-edit-phone" type="tel" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label data-i18n="labelPeopleCount" class="block text-xs font-bold mb-1">จำนวนคน</label><input id="user-edit-people" type="number" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label data-i18n="labelPerfDesc" class="block text-xs font-bold mb-1">รูปแบบการแสดง</label><textarea id="user-edit-desc" rows="2" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></textarea></div>
-                <div><label data-i18n="labelEquipment" class="block text-xs font-bold mb-1">อุปกรณ์ / หมายเหตุ</label><textarea id="user-edit-eq" rows="2" class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></textarea></div>
-
-                <!-- เอกสารแนบ (User Edit) -->
-                <div class="p-3 rounded-xl bg-th-card border border-th-border/60 space-y-2">
-                    <label class="block text-xs font-bold"><i class="fa-solid fa-paperclip text-th-accent mr-1"></i> <span data-i18n="labelAttachFile">แนบเอกสารรายละเอียดการแสดงเพิ่มเติม (ไม่บังคับ)</span></label>
-                    <div id="user-edit-attach-current" class="hidden flex items-center justify-between gap-2 text-xs bg-th-input p-2 rounded-lg">
-                        <span id="user-edit-attach-name" class="truncate text-th-accent font-semibold"></span>
-                        <button type="button" id="user-edit-attach-dl-btn" class="px-2.5 py-1 rounded bg-th-accent text-amber-950 font-bold shrink-0"><i class="fa-solid fa-download mr-1"></i>โหลด</button>
-                    </div>
-                    <input type="file" id="user-edit-file-input" accept=".pdf,.doc,.docx,image/*" onchange="handleUserEditFileSelect(event)" class="w-full text-xs text-th-muted file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-th-accent-light file:text-th-accent hover:file:brightness-110">
-                </div>
-                
-                <div class="pt-3 flex flex-col gap-2">
-                    <button type="button" onclick="downloadTicketFromModal('user')" class="w-full p-2.5 rounded-lg bg-th-accent-light border border-th-accent text-amber-950 font-bold text-sm hover:brightness-105 transition flex items-center justify-center gap-1.5 shadow mb-1"><i class="fa-solid fa-download"></i> ดึงรูปภาพบัตรคิว (Ticket)</button>
-                    <div class="flex gap-2"><button type="button" onclick="closeUserSelfEditModal()" data-i18n="btnCancel" class="flex-1 p-2.5 rounded-lg border bg-th-card font-bold text-sm">ปิดหน้าต่าง</button><button type="submit" data-i18n="btnSaveChanges" class="flex-1 p-2.5 rounded-lg bg-th-success text-pine-950 font-bold text-sm">บันทึกการแก้ไข</button></div>
-                    <button type="button" onclick="deleteUserOwnBooking()" class="w-full p-2.5 rounded-lg bg-th-danger text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm hover:brightness-110"><i class="fa-solid fa-trash-can"></i> <span data-i18n="btnDeleteOwnBooking">ยกเลิกการจองรอบนี้ (ลบชื่อออกจากระบบ)</span></button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- MODAL จัดการระบบ (Admin) -->
-    <div id="admin-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-        <div class="w-full max-w-5xl max-h-[90vh] rounded-3xl overflow-hidden flex flex-col shadow-2xl modal-bg border border-th-border">
-            <div class="flex justify-between items-center p-4 border-b bg-th-panel"><h3 class="font-bold text-lg text-th-text"><i class="fa-solid fa-user-shield text-th-danger mr-2"></i><span data-i18n="adminModalTitle">จัดการระบบ (ผู้ดูแลระบบ)</span></h3><button onclick="closeAdminModal()" class="w-8 h-8 rounded-full bg-th-input hover:bg-th-danger transition"><i class="fa-solid fa-xmark"></i></button></div>
-            <div class="p-4 overflow-y-auto flex-1 bg-th-panel/80">
-                
-                <!-- กล่องล็อกอิน -->
-                <div id="admin-login-box" class="max-w-sm mx-auto text-center my-10">
-                    <div class="w-16 h-16 rounded-full bg-th-danger/10 text-th-danger text-3xl flex items-center justify-center mx-auto mb-4"><i class="fa-solid fa-lock"></i></div>
-                    <p class="text-sm font-bold mb-4">กรุณาระบุรหัสผ่านผู้ดูแลระบบ</p>
-                    <div class="flex gap-2"><input id="verify-pwd" type="password" class="flex-1 p-3 rounded-xl border bg-th-input text-center focus:outline-none focus:border-th-accent"><button onclick="verifyAdmin()" class="px-5 rounded-xl bg-th-accent text-amber-950 font-bold">เข้าสู่ระบบ</button></div>
-                    <p id="admin-error" class="text-th-danger text-xs mt-3 font-bold hidden">รหัสผ่านไม่ถูกต้อง</p>
-                </div>
-
-                <!-- Dashboard -->
-                <div id="admin-dashboard" class="hidden space-y-5">
-                    <div class="p-4 rounded-2xl border bg-th-card space-y-3">
-                        <div class="flex justify-between items-center border-b pb-2">
-                            <div><h4 class="font-bold text-sm"><i class="fa-solid fa-table text-emerald-400"></i> การเชื่อมต่อ Google Sheets & Telegram</h4><p id="gsheet-sync-status" class="text-[11px] text-th-muted">ระบบจะซิงค์ข้อมูลและแจ้งเตือนอัตโนมัติ</p></div>
-                            <div class="flex gap-2"><a id="google-sheet-open-link" href="#" target="_blank" class="px-3 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold"><i class="fa-solid fa-up-right-from-square"></i> เปิด Sheet</a><button onclick="syncToGoogleSheet(true)" class="px-3 py-2 bg-th-accent text-amber-950 rounded-lg text-xs font-bold"><i class="fa-solid fa-rotate"></i> ซิงค์ทันที</button></div>
-                        </div>
-                        <div class="flex gap-2 text-xs items-center"><label class="text-th-muted font-semibold">Apps Script URL:</label><input id="gsheet-webapp-url" type="url" class="flex-1 p-2 rounded-lg bg-th-input border"><button onclick="saveGoogleScriptUrl()" class="px-4 py-2 rounded-lg bg-th-input border font-bold">บันทึกลิงก์</button></div>
-                    </div>
-                    <div class="flex justify-between bg-th-accent-light p-3 rounded-xl border items-center">
-                        <span class="font-bold">ตารางคิวทั้งหมด (แยกตามวัน)</span>
-                        <div class="flex gap-2"><button onclick="exportToPDF()" class="px-4 py-2 bg-th-success text-pine-950 rounded-lg text-xs font-bold"><i class="fa-solid fa-file-pdf"></i> Export PDF</button><button onclick="handleResetBookings()" class="px-4 py-2 bg-th-danger text-white rounded-lg text-xs font-bold"><i class="fa-solid fa-trash-can"></i> ล้างข้อมูลทั้งหมด</button></div>
-                    </div>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                        <div class="p-4 rounded-2xl border bg-th-card shadow-sm"><div class="font-bold mb-3 pb-2 border-b">🏥 อาคารหมอแวลล์</div><div id="modal-list-indoor" class="space-y-2.5 text-xs"></div></div>
-                        <div class="p-4 rounded-2xl border bg-th-card shadow-sm"><div class="font-bold mb-3 pb-2 border-b">🎄 หน้าโรงพยาบาล</div><div id="modal-list-outdoor" class="space-y-2.5 text-xs"></div></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODAL เพิ่ม/แก้ไข/ลบ (Admin Edit) -->
-    <div id="admin-edit-modal" class="fixed inset-0 z-[60] hidden flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-        <div class="w-full max-w-lg rounded-2xl overflow-hidden flex flex-col shadow-2xl modal-bg border border-th-border">
-            <div class="p-4 border-b bg-th-input flex justify-between items-center"><h3 class="font-bold text-th-text"><i class="fa-solid fa-pen-to-square text-th-accent mr-2"></i>จัดการข้อมูลการจอง (Admin)</h3><button onclick="closeAdminEdit()" class="hover:text-th-danger"><i class="fa-solid fa-xmark text-lg"></i></button></div>
-            <form id="admin-edit-form" class="p-4 space-y-3 overflow-y-auto max-h-[75vh]">
-                <input type="hidden" id="edit-original-date"><input type="hidden" id="edit-zone"><input type="hidden" id="edit-idx">
-                
-                <div id="admin-edit-timestamp-display" class="text-xs text-th-muted text-center mb-2 hidden"><i class="fa-regular fa-clock"></i> ทำรายการจองเมื่อ: <span id="admin-edit-timestamp-val" class="font-bold text-th-text"></span></div>
-                
-                <div><label class="block text-xs font-bold mb-1">วันที่แสดง</label><select id="edit-date-select" class="w-full p-2.5 rounded-lg bg-th-input border text-sm font-bold"><option value="20 ธ.ค. 2026">20 ธ.ค. 2026</option><option value="21 ธ.ค. 2026">21 ธ.ค. 2026</option><option value="22 ธ.ค. 2026">22 ธ.ค. 2026</option><option value="23 ธ.ค. 2026">23 ธ.ค. 2026</option><option value="24 ธ.ค. 2026">24 ธ.ค. 2026</option><option value="25 ธ.ค. 2026">25 ธ.ค. 2026</option></select></div>
-                <div><label class="block text-xs font-bold mb-1">ชื่อ-นามสกุล</label><input id="edit-name" type="text" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label class="block text-xs font-bold mb-1">คริสตจักร/หน่วยงาน</label><input id="edit-church" type="text" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label class="block text-xs font-bold mb-1">เบอร์โทรศัพท์</label><input id="edit-phone" type="text" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label class="block text-xs font-bold mb-1">จำนวนคน</label><input id="edit-people" type="number" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></div>
-                <div><label class="block text-xs font-bold mb-1">รูปแบบการแสดง</label><textarea id="edit-desc" rows="2" required class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></textarea></div>
-                <div><label class="block text-xs font-bold mb-1">อุปกรณ์/หมายเหตุ</label><textarea id="edit-eq" rows="2" class="w-full p-2.5 rounded-lg bg-th-input border text-sm"></textarea></div>
-
-                <!-- เอกสารแนบ (Admin View/Download) -->
-                <div id="admin-edit-attach-box" class="hidden p-2.5 rounded-xl bg-th-accent-light border border-th-accent/50 flex items-center justify-between gap-2 text-xs">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <i class="fa-solid fa-paperclip text-th-accent shrink-0"></i>
-                        <span id="admin-edit-attach-name" class="truncate font-bold text-th-text"></span>
-                    </div>
-                    <button type="button" id="admin-edit-attach-dl-btn" class="px-3 py-1.5 rounded-lg bg-th-accent text-amber-950 font-bold shrink-0 hover:brightness-110"><i class="fa-solid fa-download mr-1"></i>ดาวน์โหลดเอกสาร</button>
-                </div>
-
-                <div class="pt-3 flex flex-col gap-2">
-                    <button type="button" id="admin-modal-dl-btn" onclick="downloadTicketFromModal('admin')" class="w-full p-2.5 rounded-lg bg-th-accent-light border border-th-accent text-amber-950 font-bold text-sm hover:brightness-105 transition hidden items-center justify-center gap-1.5 shadow mb-1"><i class="fa-solid fa-download"></i> ดึงรูปภาพบัตรคิว (Ticket)</button>
-                    <div class="flex gap-2"><button type="button" onclick="closeAdminEdit()" class="flex-1 p-2.5 rounded-lg border bg-th-card font-bold text-sm">ยกเลิก</button><button type="submit" class="flex-1 p-2.5 rounded-lg bg-th-success text-pine-950 font-bold text-sm">บันทึกข้อมูล</button></div>
-                    <button type="button" id="admin-modal-delete-btn" onclick="deleteFromAdminEditModal()" class="w-full p-2.5 rounded-lg bg-th-danger text-white font-bold text-xs hidden items-center justify-center gap-1.5 shadow-sm hover:brightness-110"><i class="fa-solid fa-trash-can"></i> ลบผู้จองรอบนี้ออกจากระบบ</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Core Scripts -->
-    <script>
-        const I18N = {
-            th: {
-                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'วันนี้มีวงไหนมาแสดงบ้าง?', todayShowNote: 'แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง', todayShowLoading: 'กำลังโหลดตารางการแสดง...', todayShowOffline: 'ยังเชื่อมต่อไม่ได้ · กำลังรอข้อมูลล่าสุด', todayShowStale: 'ออฟไลน์ · แสดงข้อมูลล่าสุดที่ได้รับ (อาจยังไม่อัปเดต)', todayShowLive: 'อัปเดตตามข้อมูลการจอง', todayShowEmpty: 'ยังไม่มีวงที่จองรอบในสถานที่นี้', todayShowCount: 'รอบที่จอง', todayShowNow: 'ถึงเวลาตามกำหนด', todayShowPast: 'ผ่านช่วงเวลาแล้ว', todayShowNext: 'กำลังจะมาถึง', todayShowUnknown: 'ไม่ระบุชื่อหน่วยงาน',
-                adminBtn: 'ผู้ดูแลระบบ', headerSubtitle: 'ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน', headerDateRange: '📅 จัดแสดงระหว่างวันที่ 20–25 ธันวาคม 2026',
-                checkScheduleBtn: 'ตรวจสอบตารางคิว / แก้ไขข้อมูลการจอง', viewVenueBtn: 'ดูสถานที่ & รอบเวลา',
-                step1Short: '1. ผู้จอง', step2Short: '2. วัน & เวลา', step3Short: '3. รูปแบบ', step4Short: '4. จำนวนคน', step5Short: '5. ยืนยัน',
-                step1Badge: 'ขั้นตอนที่ 1 จาก 5', step1Title: 'ข้อมูลผู้จอง', labelName: '1. ชื่อ-นามสกุล ผู้จอง', phName: 'เช่น คุณสมชาย ใจดี',
-                labelChurch: '2. คริสตจักร / หน่วยงาน', phChurch: 'ระบุชื่อคริสตจักร หรือ หน่วยงาน', labelPhone: '3. เบอร์โทรศัพท์ติดต่อ', phPhone: 'เช่น 081-234-5678',
-                phoneHint: 'เบอร์โทรศัพท์จะใช้เป็นรหัสยืนยันหากท่านต้องการแก้ไขหรือยกเลิกการจองในภายหลัง', btnNextStep2: 'ถัดไป: เลือกวันที่ สถานที่ และเวลา',
-                step2Badge: 'ขั้นตอนที่ 2 จาก 5', step2Title: 'เลือกวันที่ สถานที่ และรอบเวลา', step2MultiHint: '(ท่านสามารถคลิกเลือกได้หลายรอบเวลาพร้อมกัน)',
-                labelSelectDate: '1. เลือกวันที่ (20 - 25 ธ.ค. 2026)', labelSelectVenue: '2. เลือกสถานที่จัดการแสดง', venueIndoorTitle: 'อาคารหมอแวลล์ (ภายในอาคาร)', venueIndoorSub: 'รพ.กรุงเทพคริสเตียน',
-                venueOutdoorTitle: 'หน้า รพ. (ภายนอกอาคาร)', venueOutdoorSub: 'ลานด้านหน้าติดถนนสีลม', labelSelectSlot: '3. เลือกรอบเวลา', btnBack: 'ย้อนกลับ', btnNextStep3: 'ถัดไป: รูปแบบการแสดง',
-                step3Badge: 'ขั้นตอนที่ 3 จาก 5', step3Title: 'รูปแบบการแสดง', labelQuickTags: 'ตัวอย่าง (คลิกเพื่อเพิ่มข้อความ):', labelPerfDesc: 'รายละเอียดรูปแบบการแสดงคร่าวๆ', perfEquipmentHint: 'กรุณาระบุเพิ่มเติมว่าต้องการให้ทางโรงพยาบาลจัดเตรียมอุปกรณ์อะไรบ้าง', phPerfDesc: 'เช่น ร้องเพลงประสานเสียง 5 เพลง ต้องการไมโครโฟน 4 ตัว ขาตั้งไมโครโฟน และเก้าอี้ 10 ตัว',
-                labelAttachFile: 'แนบเอกสารรายละเอียดการแสดงเพิ่มเติม (ไม่บังคับ)', attachChooseBtn: 'คลิกเพื่อเลือกไฟล์เอกสาร (ไม่บังคับ)', attachFileHint: 'รองรับ PDF, รูปภาพ (JPG/PNG), Word (DOC/DOCX) ขนาดไม่เกิน 3 MB', attachRemoveBtn: 'ลบไฟล์', reviewAttachLabel: 'เอกสารแนบ:',
-                btnNextStep4: 'ถัดไป: จำนวนคน', step4Badge: 'ขั้นตอนที่ 4 จาก 5', step4Title: 'จำนวนผู้แสดงและอุปกรณ์', labelPeopleCount: '1. จำนวนผู้แสดง (คน)', phPeopleCount: 'พิมพ์จำนวนคน (เช่น 12)',
-                labelEquipment: '2. เลือกอุปกรณ์ที่ต้องการใช้ (ถ้ามี):', phEqNotes: 'หมายเหตุเพิ่มเติม...', reviewHeading: 'ตรวจสอบข้อมูลก่อนยืนยัน', reviewBookerLabel: 'ผู้จอง:', reviewPeopleLabel: 'จำนวนผู้แสดง:', reviewTimeLabel: 'วันที่และรอบเวลาที่เลือกทั้งหมด:',
-                btnConfirmBooking: 'ยืนยันการจองทั้งหมด', step5Title: 'จองรอบเวลาสำเร็จ!', ticketChurchLabel: 'หน่วยงาน / คริสตจักร', ticketBookerLabel: 'ผู้จอง / เบอร์โทร', ticketPeopleRefLabel: 'จำนวนผู้แสดง / รหัสอ้างอิง', ticketTimeListLabel: 'รายละเอียดสถานที่และเวลาแสดง', ticketPerfLabel: 'รูปแบบการแสดง & อุปกรณ์',
-                btnDownloadAgain: 'โหลดรูปอีกครั้ง', btnFinishHome: 'เสร็จสิ้น · กลับหน้าแรก (เริ่มจองใหม่)', modalScheduleTitle: 'ตรวจสอบตารางคิวการแสดง', modalScheduleSub: 'แสดงชื่อผู้จองและเบอร์โทรศัพท์ 4 หลักท้าย · กดปุ่มแก้ไขและกรอกเบอร์เต็มเพื่อจัดการข้อมูล',
-                userEditModalTitle: 'แก้ไข / ยกเลิกการจองของคุณ', userVerifyLabel: 'กรุณากรอกเบอร์โทรศัพท์เต็มที่ใช้จองรอบนี้เพื่อยืนยันตัวตน:', userVerifyError: 'เบอร์โทรศัพท์ไม่ตรงกับข้อมูลที่ลงทะเบียนไว้ กรุณาตรวจสอบอีกครั้ง',
-                btnCancel: 'ยกเลิก', btnVerifyPhone: 'ยืนยันเบอร์โทรศัพท์', verifiedSuccessBadge: 'ยืนยันเบอร์โทรศัพท์สำเร็จ สามารถแก้ไขหรือยกเลิกการจองด้านล่างได้', btnSaveChanges: 'บันทึกการแก้ไข',
-                btnDeleteOwnBooking: 'ยกเลิกการจองรอบนี้ (ลบชื่อออกจากระบบ)', adminModalTitle: 'จัดการระบบ (ผู้ดูแลระบบ)',
-                statusFree: 'ว่าง', statusFull: 'เต็ม', statusBooked: 'จองแล้ว', statusSelected: '✓ เลือกแล้ว', selectedCountPrefix: 'เลือกแล้ว', selectedCountSuffix: 'รอบ',
-                editOwnBtn: 'แก้ไขคิวนี้', bookerPrefix: 'ผู้จอง:', phoneLast4Prefix: 'โทร:', peopleUnit: 'คน', showDatePrefix: '📅 วันที่แสดง:',
-                welcomeTitle: 'สถานที่และรอบเวลาการแสดง', welcomeSub: 'Christmas of SHAring 2026 (20–25 ธ.ค. 2026)',
-                welcomeIntro: 'กรุณาตรวจสอบสถานที่และช่วงเวลาที่เปิดรับสมัครก่อนเริ่มลงทะเบียน:',
-                welcomeVenue1Title: '1. อาคารหมอแวลล์ (ภายในอาคาร)', welcomeVenue1Time: 'เวลา 09.00 – 15.00 น. (รอบละ 30 นาที)', welcomeVenue1Sub: 'โรงพยาบาลกรุงเทพคริสเตียน • พักเที่ยง 12.00 – 13.00 น.',
-                welcomeVenue2Title: '2. ลานหน้าโรงพยาบาล (ภายนอกอาคาร)', welcomeVenue2Time: 'เวลา 17.00 – 20.00 น. (รอบละ 30 นาที)', welcomeVenue2Sub: 'ลานด้านหน้าโรงพยาบาล ติดถนนสีลม',
-                welcomeNoteLabel: 'หมายเหตุ:', welcomeNoteText: 'ผู้สมัครสามารถจองรอบการใช้งานได้มากกว่า 30 นาที ทั้งนี้ ขึ้นอยู่กับความพร้อมและช่วงเวลาที่เปิดให้บริการ โดยต้องตรวจสอบสถานะว่างของช่วงเวลาที่ต้องการจองก่อนยืนยันการลงทะเบียน',
-                welcomeHideToday: 'ไม่ต้องแสดงอีกในวันนี้', welcomeStartBtn: 'รับทราบ · เริ่มลงทะเบียน', registeredAtPrefix: 'ลงทะเบียนเมื่อ:',
-                quickTags: ['ร้องเพลงประสานเสียง', 'ดนตรีโฟลคซอง', 'ละครคริสต์มาส', 'เต้นประกอบเพลง (COVER)', 'ดนตรีสากล (Band)'], eqLabels: { mic: '🎤 ไมโครโฟน', chair: '🪑 เก้าอี้', speaker: '🔊 ลำโพง/เปิด Backing Track' }
-            },
-            en: {
-                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'Who is performing today?', todayShowNote: 'Based on booked time slots, not confirmation that a performance has started or ended.', todayShowLoading: 'Loading performances...', todayShowOffline: 'Not connected · waiting for the latest schedule', todayShowStale: 'Offline · last received schedule (may be out of date)', todayShowLive: 'Updated from booking data', todayShowEmpty: 'No performances booked at this venue yet', todayShowCount: 'booked slots', todayShowNow: 'Scheduled now', todayShowPast: 'Scheduled time passed', todayShowNext: 'Upcoming', todayShowUnknown: 'Organization not specified',
-                adminBtn: 'Admin', headerSubtitle: 'Christmas Show Registration · Bangkok Christian Hospital', headerDateRange: '📅 Show Dates: 20–25 December 2026',
-                checkScheduleBtn: 'View Schedule / Edit Booking', viewVenueBtn: 'Venues & Schedule',
-                step1Short: '1. Booker', step2Short: '2. Date & Time', step3Short: '3. Show Info', step4Short: '4. Members', step5Short: '5. Pass',
-                step1Badge: 'Step 1 of 5', step1Title: 'Booker & Church Information', labelName: '1. Full Name', phName: 'e.g. John Doe',
-                labelChurch: '2. Church / Organization', phChurch: 'Enter Church or Group Name', labelPhone: '3. Phone Number', phPhone: 'e.g. 081-234-5678',
-                phoneHint: 'Your phone number is used to verify your identity if you edit or cancel your booking later.', btnNextStep2: 'Next: Select Date, Venue & Time',
-                step2Badge: 'Step 2 of 5', step2Title: 'Select Date, Venue & Time Slots', step2MultiHint: '(You can select multiple time slots at once)',
-                labelSelectDate: '1. Select Show Date (20 - 25 Dec 2026)', labelSelectVenue: '2. Select Performance Venue', venueIndoorTitle: 'Dr. Well Building (Indoor)', venueIndoorSub: 'Bangkok Christian Hospital',
-                venueOutdoorTitle: 'Hospital Front Yard (Outdoor)', venueOutdoorSub: 'Silom Road Front Area', labelSelectSlot: '3. Select Time Slots', btnBack: 'Back', btnNextStep3: 'Next: Performance Details',
-                step3Badge: 'Step 3 of 5', step3Title: 'Performance Style', labelQuickTags: 'Quick Tags (Click to add):', labelPerfDesc: 'Brief Performance Description', perfEquipmentHint: 'Please also specify any equipment you would like the hospital to prepare.', phPerfDesc: 'e.g. Christmas choir, 5 songs, requiring 4 microphones, microphone stands and 10 chairs.',
-                labelAttachFile: 'Attach Additional Performance Document (Optional)', attachChooseBtn: 'Click to Choose File (Optional)', attachFileHint: 'Supports PDF, Images (JPG/PNG), Word (DOC/DOCX), max 3 MB', attachRemoveBtn: 'Remove', reviewAttachLabel: 'Attachment:',
-                btnNextStep4: 'Next: Team Size', step4Badge: 'Step 4 of 5', step4Title: 'Performers & Equipment', labelPeopleCount: '1. Number of Performers', phPeopleCount: 'Enter number of people (e.g. 12)',
-                labelEquipment: '2. Equipment Needed (Optional):', phEqNotes: 'Additional notes...', reviewHeading: 'Review Before Confirming', reviewBookerLabel: 'Booker:', reviewPeopleLabel: 'Performers:', reviewTimeLabel: 'Selected Date & Time Slots:',
-                btnConfirmBooking: 'Confirm All Bookings', step5Title: 'Booking Confirmed!', ticketChurchLabel: 'Church / Organization', ticketBookerLabel: 'Booker / Phone', ticketPeopleRefLabel: 'Performers / Ref Code', ticketTimeListLabel: 'Venue & Time Details', ticketPerfLabel: 'Performance & Equipment',
-                btnDownloadAgain: 'Download Image Again', btnFinishHome: 'Done · Back to Home (New Booking)', modalScheduleTitle: 'Show Schedule', modalScheduleSub: 'Shows booker name & last 4 digits of phone · Click Edit and enter full phone to modify',
-                userEditModalTitle: 'Edit / Cancel Your Booking', userVerifyLabel: 'Enter the full phone number used for this booking to verify:', userVerifyError: 'Phone number does not match this booking. Please try again.',
-                btnCancel: 'Cancel', btnVerifyPhone: 'Verify Phone', verifiedSuccessBadge: 'Phone verified! You can now update or cancel your booking below.', btnSaveChanges: 'Save Changes',
-                btnDeleteOwnBooking: 'Cancel This Booking', adminModalTitle: 'System Management (Admin)',
-                statusFree: 'Available', statusFull: 'Full', statusBooked: 'Booked', statusSelected: '✓ Selected', selectedCountPrefix: 'Selected', selectedCountSuffix: 'slot(s)',
-                editOwnBtn: 'Edit Slot', bookerPrefix: 'Booker:', phoneLast4Prefix: 'Tel:', peopleUnit: 'people', showDatePrefix: '📅 Show Date:',
-                welcomeTitle: 'Performance Venues & Schedule', welcomeSub: 'Christmas of SHAring 2026 (20–25 Dec 2026)',
-                welcomeIntro: 'Please check the available venues and time slots before registering:',
-                welcomeVenue1Title: '1. Dr. Well Building (Indoor)', welcomeVenue1Time: '09:00 – 15:00 (30-min slots)', welcomeVenue1Sub: 'Bangkok Christian Hospital • Lunch break 12:00 – 13:00',
-                welcomeVenue2Title: '2. Hospital Front Yard (Outdoor)', welcomeVenue2Time: '17:00 – 20:00 (30-min slots)', welcomeVenue2Sub: 'Front yard along Silom Road',
-                welcomeNoteLabel: 'Note:', welcomeNoteText: 'Applicants may book consecutive slots longer than 30 minutes, subject to venue availability. Please check slot availability before confirming your registration.',
-                welcomeHideToday: "Don't show again today", welcomeStartBtn: 'Got it · Start Registration', registeredAtPrefix: 'Registered at:',
-                quickTags: ['Christmas Choir', 'Acoustic Folk', 'Christmas Drama', 'Cover Dance', 'Live Band'], eqLabels: { mic: '🎤 Microphone', chair: '🪑 Chairs', speaker: '🔊 Speaker / Backing Track' }
-            },
-            zh: {
-                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: '今天有哪些演出？', todayShowNote: '根据预约时段显示，不代表实际演出已经开始或结束。', todayShowLoading: '正在加载演出安排…', todayShowOffline: '尚未连接 · 等待最新安排', todayShowStale: '离线 · 显示上次收到的安排（可能已过时）', todayShowLive: '根据预约信息实时更新', todayShowEmpty: '此场地暂无预约演出', todayShowCount: '已预约时段', todayShowNow: '当前预约时段', todayShowPast: '预约时段已过', todayShowNext: '即将演出', todayShowUnknown: '未注明机构',
-                adminBtn: '管理员', headerSubtitle: '圣诞演出预约系统 · 曼谷基督教医院', headerDateRange: '📅 演出日期：2026年12月20日至25日',
-                checkScheduleBtn: '查看排期表 / 修改预约信息', viewVenueBtn: '查看场地与时间',
-                step1Short: '1. 预约人', step2Short: '2. 日期时间', step3Short: '3. 演出形式', step4Short: '4. 人数设备', step5Short: '5. 确认卡',
-                step1Badge: '第 1 步（共 5 步）', step1Title: '预约人及教会/机构信息', labelName: '1. 预约人姓名', phName: '例如：张伟',
-                labelChurch: '2. 教会 / 机构名称', phChurch: '请输入教会或团体名称', labelPhone: '3. 联系电话', phPhone: '例如：081-234-5678',
-                phoneHint: '电话号码将作为您日后修改或取消预约信息的验证凭据', btnNextStep2: '下一步：选择日期、地点与时间',
-                step2Badge: '第 2 步（共 5 步）', step2Title: '选择演出日期、场地与时间段', step2MultiHint: '（您可以同时点击选择多个时间段）',
-                labelSelectDate: '1. 选择演出日期 (2026年12月20日 - 25日)', labelSelectVenue: '2. 选择演出场地', venueIndoorTitle: 'Dr. Well 大楼（室内）', venueIndoorSub: '曼谷基督教医院',
-                venueOutdoorTitle: '医院前广场（室外）', venueOutdoorSub: '是隆路医院正门前', labelSelectSlot: '3. 点击选择时间段', btnBack: '返回', btnNextStep3: '下一步：演出形式',
-                step3Badge: '第 3 步（共 5 步）', step3Title: '演出形式说明', labelQuickTags: '快捷标签（点击添加）：', labelPerfDesc: '演出形式简介', perfEquipmentHint: '请同时注明您希望医院协助准备的设备。', phPerfDesc: '例如：圣诞合唱5首歌曲，需要4支麦克风、麦克风支架及10把椅子。',
-                labelAttachFile: '附加演出详情文档（可选）', attachChooseBtn: '点击选择文件（可选）', attachFileHint: '支持 PDF、图片 (JPG/PNG)、Word (DOC/DOCX)，最大 3 MB', attachRemoveBtn: '移除', reviewAttachLabel: '附件：',
-                btnNextStep4: '下一步：演出人数', step4Badge: '第 4 步（共 5 步）', step4Title: '演出人数与设备需求', labelPeopleCount: '1. 参演人数（人）', phPeopleCount: '请输入人数（如 12）',
-                labelEquipment: '2. 需要准备的设备（可选）：', phEqNotes: '其他备注说明...', reviewHeading: '确认前核对信息', reviewBookerLabel: '预约人：', reviewPeopleLabel: '参演人数：', reviewTimeLabel: '已选日期与时间段：',
-                btnConfirmBooking: '确认所有预约', step5Title: '预约成功！', ticketChurchLabel: '教会 / 机构', ticketBookerLabel: '预约人 / 电话', ticketPeopleRefLabel: '参演人数 / 预约编号', ticketTimeListLabel: '场地与时间详情', ticketPerfLabel: '演出形式与设备',
-                btnDownloadAgain: '重新下载图片', btnFinishHome: '完成 · 返回首页（重新预约）', modalScheduleTitle: '演出排期表', modalScheduleSub: '仅显示预约人姓名及电话后4位 · 点击“修改”并输入完整电话号码即可操作',
-                userEditModalTitle: '修改 / 取消您的预约', userVerifyLabel: '请输入预约该时段时使用的完整电话号码以验证身份：', userVerifyError: '电话号码与登记信息不符，请重新核对',
-                btnCancel: '取消', btnVerifyPhone: '验证电话号码', verifiedSuccessBadge: '电话验证成功！您可以在下方修改或取消预约。', btnSaveChanges: '保存修改',
-                btnDeleteOwnBooking: '取消该时段预约', adminModalTitle: '系统管理（管理员）',
-                statusFree: '空闲', statusFull: '已满', statusBooked: '已预约', statusSelected: '✓ 已选', selectedCountPrefix: '已选', selectedCountSuffix: '个时段',
-                editOwnBtn: '修改', bookerPrefix: '预约人:', phoneLast4Prefix: '电话:', peopleUnit: '人', showDatePrefix: '📅 演出日期:',
-                welcomeTitle: '演出场地与时间段', welcomeSub: 'Christmas of SHAring 2026 (2026年12月20–25日)',
-                welcomeIntro: '请在开始预约前核对开放的演出场地与时间段：',
-                welcomeVenue1Title: '1. Dr. Well 大楼（室内）', welcomeVenue1Time: '09:00 – 15:00（每场30分钟）', welcomeVenue1Sub: '曼谷基督教医院 • 午休时间 12:00 – 13:00',
-                welcomeVenue2Title: '2. 医院前广场（室外）', welcomeVenue2Time: '17:00 – 20:00（每场30分钟）', welcomeVenue2Sub: '是隆路医院正门前广场',
-                welcomeNoteLabel: '备注：', welcomeNoteText: '申请人可预约超过30分钟的连续时段，具体视场地空余情况而定。确认预约前请先核对所需时段的空闲状态。',
-                welcomeHideToday: '今日不再显示', welcomeStartBtn: '知道了 · 开始预约', registeredAtPrefix: '预约时间：',
-                quickTags: ['圣诞合唱团', '民谣弹唱', '圣诞短剧', '舞蹈表演 (COVER)', '乐队演奏 (Band)'], eqLabels: { mic: '🎤 麦克风', chair: '🪑 椅子', speaker: '🔊 音箱 / 伴奏线' }
-            }
-        };
-
-        let currentLang = localStorage.getItem('sha2026-lang') || 'th';
-        function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || I18N.th[key] || key; }
-
-        function setLanguage(lang) {
-            currentLang = lang; localStorage.setItem('sha2026-lang', lang); document.documentElement.lang = lang;
-            ['th', 'en', 'zh'].forEach(l => { const btn = document.getElementById(`lang-btn-${l}`); if (btn) btn.classList.toggle('active', l === lang); });
-            document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.getAttribute('data-i18n')); });
-            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.getAttribute('data-i18n-placeholder')); });
-            renderQuickTags(); renderEq(); renderAll();
-        }
-
-        function setTheme(theme) {
-            document.documentElement.setAttribute('data-theme', theme);
-            localStorage.setItem('sha2026-theme', theme);
-            updateStepper(); renderAll();
-        }
-
-        // LINE In-App Browser Helper
-        function initLineBrowserBlocker() {
-            const ua = navigator.userAgent || navigator.vendor || window.opera || '';
-            if (/Line\//i.test(ua)) {
-                const blocker = document.getElementById('line-browser-blocker');
-                const extLink = document.getElementById('line-external-link');
-                const currentUrl = window.location.href;
-                const sep = currentUrl.indexOf('?') === -1 ? '?' : '&';
-                const extUrl = currentUrl.indexOf('openExternalBrowser=1') === -1 ? (currentUrl + sep + 'openExternalBrowser=1') : currentUrl;
-                if (extLink) extLink.href = extUrl;
-                if (blocker) blocker.classList.remove('hidden');
-            }
-        }
-
-        function copyUrlForExternalBrowser() {
-            const cleanUrl = window.location.href.replace(/([?&])openExternalBrowser=1(&|$)/, '$1').replace(/[?&]$/, '');
-            const btnText = document.getElementById('copy-url-btn-text');
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(cleanUrl).then(() => {
-                    if (btnText) btnText.textContent = 'คัดลอกลิงก์แล้ว! นำไปวางใน Safari / Chrome';
-                }).catch(() => {
-                    prompt('คัดลอกลิงก์ด้านล่างเพื่อเปิดในเบราว์เซอร์:', cleanUrl);
-                });
-            } else {
-                prompt('คัดลอกลิงก์ด้านล่างเพื่อเปิดในเบราว์เซอร์:', cleanUrl);
-            }
-        }
-
-        // Welcome Venue Modal
-        function openWelcomeVenueModal(forceShow = false) {
-            const todayKey = new Date().toISOString().slice(0, 10);
-            if (!forceShow && localStorage.getItem('sha2026-hide-welcome') === todayKey) return;
-            const modal = document.getElementById('welcome-venue-modal');
-            if (modal) modal.classList.remove('hidden');
-        }
-
-        function closeWelcomeVenueModal(hideToday = false) {
-            if (hideToday) {
-                localStorage.setItem('sha2026-hide-welcome', new Date().toISOString().slice(0, 10));
-            }
-            const modal = document.getElementById('welcome-venue-modal');
-            if (modal) modal.classList.add('hidden');
-        }
-
-        const firebaseConfig = {
-            apiKey: "AIzaSyDflgRrg2XWZ-MdfIDTfQlCoJNnHHjDxBw", authDomain: "christmas-sharing2026-c026e.firebaseapp.com",
-            databaseURL: "https://christmas-sharing2026-c026e-default-rtdb.asia-southeast1.firebasedatabase.app", projectId: "christmas-sharing2026-c026e",
-            storageBucket: "christmas-sharing2026-c026e.firebasestorage.app", messagingSenderId: "461385882687", appId: "1:461385882687:web:67050f313f38a7657aac8a"
-        };
-        const GOOGLE_SHEET_VIEW_URL = "https://docs.google.com/spreadsheets/d/1OyXXcMsbrx2O3XIzgvDp7mLaFGBXu2Y81EGLj57IxR0/edit?usp=sharing";
-        const DEFAULT_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzDm49AsEEZzlePuz-YK4yBNAk106IkH7tBrN1TrqFeKaVYS88YTQIeWlpH-3ugdwxLMg/exec";
-        let googleScriptWebAppUrl = localStorage.getItem("sha2026-gsheet-script-url") || DEFAULT_APPS_SCRIPT_URL;
-
-        const DATES_LIST = ['20 ธ.ค. 2026', '21 ธ.ค. 2026', '22 ธ.ค. 2026', '23 ธ.ค. 2026', '24 ธ.ค. 2026', '25 ธ.ค. 2026'];
-        const INDOOR_TIME_SLOTS = [['09.00', '09.30'], ['09.30', '10.00'], ['10.00', '10.30'], ['10.30', '11.00'], ['11.00', '11.30'], ['11.30', '12.00'], ['13.00', '13.30'], ['13.30', '14.00'], ['14.00', '14.30'], ['14.30', '15.00']];
-        const OUTDOOR_TIME_SLOTS = [['17.00', '17.30'], ['17.30', '18.00'], ['18.00', '18.30'], ['18.30', '19.00'], ['19.00', '19.30'], ['19.30', '20.00']];
-        const EQ_IDS = ['mic', 'chair', 'speaker'];
-        const MAX_ATTACH_SIZE = 3 * 1024 * 1024; // 3 MB
-
-        let appState = { step: 1, name: '', church: '', phone: '', date: '25 ธ.ค. 2026', zone: 'indoor', selectedSlots: [], desc: '', people: '', eqIds: ['mic'], eqNotes: '', attachment: null, sessionBookings: [] };
-        let pendingUserEditAttachment = null;
-        let firebaseDbRef = null, firebaseSettingsRef = null, firebaseAttachmentsRef = null, pendingUserEditTarget = null;
-        let bookingsCache = createEmptySchedule();
-        let showSnapshotReady = false, showConnected = null, showReadError = false;
-
-        function bangkokShowClock(now = new Date()) {
-            const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
-                hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
-            }).formatToParts(now).map(p => [p.type, p.value]));
-            const key = Number(parts.year) === 2026 && Number(parts.month) === 12
-                ? Number(parts.day) + ' ธ.ค. 2026' : '';
-            return { key: DATES_LIST.includes(key) ? key : '', minute: Number(parts.hour)*60 + Number(parts.minute) };
-        }
-        function slotMinute(value) {
-            const [h,m] = value.split('.').map(Number); return h*60+m;
-        }
-        function collectTodayPerformances(date, minute, bookings) {
-            const day = bookings[date] || {};
-            return ['indoor','outdoor'].map(zone => ({
-                zone,
-                rows: getTimeSlotsForZone(zone).flatMap(([start,end],idx) => {
-                    const record = day[zone]?.[String(idx)];
-                    if (!record || !(record.name || record.church)) return [];
-                    return [{
-                        time: start.replace('.',':') + ' – ' + end.replace('.',':'),
-                        group: String(record.church || '').trim(),
-                        state: minute < slotMinute(start) ? 'next' : minute < slotMinute(end) ? 'now' : 'past'
-                    }];
-                })
-            }));
-        }
-        function renderTodayPerformances(now = new Date()) {
-            const board = document.getElementById('today-show-board');
-            if (!board) return;
-            const clock = bangkokShowClock(now);
-            board.classList.toggle('hidden', !clock.key);
-            if (!clock.key) return;
-            const locale = {th:'th-TH',en:'en-GB',zh:'zh-CN'}[currentLang] || 'th-TH';
-            document.getElementById('today-show-date').textContent = new Intl.DateTimeFormat(locale,{
-                timeZone:'Asia/Bangkok',weekday:'long',day:'numeric',month:'long',year:'numeric',calendar:'gregory'
-            }).format(now);
-            const status = document.getElementById('today-show-status');
-            const lists = document.getElementById('today-show-lists');
-            const count = document.getElementById('today-show-count');
-            if (!showSnapshotReady) {
-                status.textContent = t(showReadError || showConnected === false ? 'todayShowOffline' : 'todayShowLoading');
-                count.textContent = '—'; lists.replaceChildren(); return;
-            }
-            status.textContent = t(showReadError || showConnected !== true ? 'todayShowStale' : 'todayShowLive');
-            const zones = collectTodayPerformances(clock.key,clock.minute,getBookings());
-            count.textContent = zones.reduce((n,z)=>n+z.rows.length,0)+' '+t('todayShowCount');
-            lists.innerHTML = zones.map(({zone,rows}) => {
-                const title = zone==='indoor' ? '🏥 '+t('venueIndoorTitle') : '🎄 '+t('venueOutdoorTitle');
-                return `<section class="rounded-2xl border border-th-border bg-th-card p-3 sm:p-4"><h3 class="font-bold text-th-accent text-sm mb-3">${escapeHtml(title)}</h3><div class="space-y-2">${rows.length ? rows.map(r => {
-                    const cls = r.state==='now' ? 'bg-th-success-bg border-th-success' : 'bg-th-input border-th-border';
-                    const badge = r.state==='now' ? 'text-th-success' : 'text-th-muted';
-                    const label = t(r.state==='now'?'todayShowNow':r.state==='past'?'todayShowPast':'todayShowNext');
-                    return `<div class="rounded-xl border ${cls} px-3 py-2.5"><div class="flex flex-wrap justify-between gap-1"><span class="font-bold text-th-accent text-sm">${escapeHtml(r.time)}</span><span class="text-[11px] font-bold ${badge}">${escapeHtml(label)}</span></div><p class="font-bold text-th-text text-sm mt-1 break-words">${escapeHtml(r.group || t('todayShowUnknown'))}</p></div>`;
-                }).join('') : `<p class="text-sm text-th-muted py-3">${escapeHtml(t('todayShowEmpty'))}</p>`}</div></section>`;
-            }).join('');
-        }
-
-        function createEmptySchedule() { let initial = {}; DATES_LIST.forEach(d => { initial[d] = { indoor: {}, outdoor: {} }; }); return initial; }
-        function encodeFirebaseKey(d) { return String(d).replace(/\./g, '_'); }
-        function decodeFirebaseKey(k) { return String(k).replace(/_/g, '.'); }
-        function normalizeZoneSlots(z) { const c = {}; if(!z || typeof z!=='object') return c; Object.keys(z).forEach(k => { if(z[k] && z[k].name) c[String(k)] = z[k]; }); return c; }
-        function getTimeSlotsForZone(z) { return z === 'indoor' ? INDOOR_TIME_SLOTS : OUTDOOR_TIME_SLOTS; }
-        function getThaiTimestamp() { return new Date().toLocaleString('th-TH', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' น.'; }
-        function escapeHtml(str) { return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
-        function formatBytes(bytes) { if (!bytes) return '0 B'; const kb = bytes / 1024; return kb >= 1024 ? `${(kb / 1024).toFixed(2)} MB` : `${kb.toFixed(1)} KB`; }
-
-        function deserializeFromFirebase(fbVal) {
-            const res = createEmptySchedule();
-            if (!fbVal || typeof fbVal !== 'object') return res;
-            Object.keys(fbVal).forEach(encoded => {
-                const normal = decodeFirebaseKey(encoded);
-                if (!res[normal]) res[normal] = { indoor: {}, outdoor: {} };
-                res[normal].indoor = normalizeZoneSlots(fbVal[encoded]?.indoor);
-                res[normal].outdoor = normalizeZoneSlots(fbVal[encoded]?.outdoor);
-            });
-            return res;
-        }
-
-        function initDatabaseConnection() {
-            document.getElementById('google-sheet-open-link').href = GOOGLE_SHEET_VIEW_URL;
-            if(googleScriptWebAppUrl) document.getElementById('gsheet-webapp-url').value = googleScriptWebAppUrl;
-            try {
-                if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-                const db = firebase.app().database();
-                firebaseDbRef = db.ref('bookings_2026');
-                db.ref('.info/connected').on('value', snap => {
-                    showConnected = snap.val() === true;
-                    renderTodayPerformances();
-                });
-                firebaseSettingsRef = db.ref('settings_2026/googleScriptUrl');
-                firebaseAttachmentsRef = db.ref('attachments_2026');
-                
-                firebaseSettingsRef.on('value', (s) => {
-                    if (s.val() && typeof s.val()==='string' && s.val().trim()) {
-                        googleScriptWebAppUrl = s.val().trim();
-                        localStorage.setItem("sha2026-gsheet-script-url", googleScriptWebAppUrl);
-                        document.getElementById('gsheet-webapp-url').value = googleScriptWebAppUrl;
-                    } else {
-                        googleScriptWebAppUrl = DEFAULT_APPS_SCRIPT_URL;
-                        document.getElementById('gsheet-webapp-url').value = googleScriptWebAppUrl;
-                    }
-                });
-                firebaseDbRef.on('value', (s) => {
-                    document.getElementById('sync-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
-                    document.getElementById('sync-text').textContent = 'ออนไลน์ (Real-time)';
-                    bookingsCache = s.val() ? deserializeFromFirebase(s.val()) : createEmptySchedule();
-                    showSnapshotReady = true; showReadError = false;
-                    renderAll();
-                    if (!document.getElementById('admin-dashboard').classList.contains('hidden')) renderAdminDashboard();
-                }, () => { showReadError = true; renderTodayPerformances(); });
-            } catch (e) {
-                showReadError = true;
-                renderTodayPerformances();
-                document.getElementById('sync-dot').className = 'w-2 h-2 rounded-full bg-amber-400';
-                document.getElementById('sync-text').textContent = 'โหมดออฟไลน์';
-            }
-        }
-
-        // ==========================
-        // Attachment Helpers (Optional)
-        // ==========================
-        function readFileAsAttachment(file) {
-            return new Promise((resolve, reject) => {
-                if (file.size > MAX_ATTACH_SIZE) {
-                    reject(new Error('ขนาดไฟล์ต้องไม่เกิน 3 MB'));
-                    return;
-                }
-                const reader = new FileReader();
-                reader.onload = () => resolve({ name: file.name, type: file.type || 'application/octet-stream', size: file.size, dataUrl: reader.result });
-                reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์ได้'));
-                reader.readAsDataURL(file);
-            });
-        }
-
-        async function handleFileSelect(event) {
-            const file = event.target.files && event.target.files[0];
-            if (!file) return;
-            try {
-                const att = await readFileAsAttachment(file);
-                appState.attachment = att;
-                document.getElementById('perf-file-name').textContent = att.name;
-                document.getElementById('perf-file-size').textContent = formatBytes(att.size);
-                document.getElementById('perf-file-preview').classList.remove('hidden');
-                document.getElementById('perf-file-dropzone').classList.add('hidden');
-            } catch (err) {
-                showAlert(err.message, 'error');
-                event.target.value = '';
-            }
-        }
-
-        function clearSelectedFile() {
-            appState.attachment = null;
-            const input = document.getElementById('perf-file-input');
-            if (input) input.value = '';
-            const preview = document.getElementById('perf-file-preview');
-            const dropzone = document.getElementById('perf-file-dropzone');
-            if (preview) preview.classList.add('hidden');
-            if (dropzone) dropzone.classList.remove('hidden');
-        }
-
-        async function handleUserEditFileSelect(event) {
-            const file = event.target.files && event.target.files[0];
-            if (!file) { pendingUserEditAttachment = null; return; }
-            try {
-                pendingUserEditAttachment = await readFileAsAttachment(file);
-            } catch (err) {
-                showAlert(err.message, 'error');
-                event.target.value = '';
-                pendingUserEditAttachment = null;
-            }
-        }
-
-        async function uploadAttachmentToFirebase(att) {
-            if (!att || !firebaseAttachmentsRef) return null;
-            const attId = `ATT-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`;
-            await firebaseAttachmentsRef.child(attId).set({
-                name: att.name,
-                type: att.type,
-                size: att.size,
-                dataUrl: att.dataUrl,
-                uploadedAt: getThaiTimestamp()
-            });
-            return attId;
-        }
-
-        async function downloadAttachment(attId) {
-            if (!attId || !firebaseAttachmentsRef) return showAlert('ไม่พบเอกสารแนบ', 'error');
-            try {
-                showAlert('กำลังดาวน์โหลดเอกสารแนบ...', 'success');
-                const snap = await firebaseAttachmentsRef.child(attId).once('value');
-                const fileData = snap.val();
-                if (!fileData || !fileData.dataUrl) return showAlert('ไม่พบข้อมูลไฟล์ในระบบ', 'error');
-                const a = document.createElement('a');
-                a.href = fileData.dataUrl;
-                a.download = fileData.name || 'attachment';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-            } catch (err) {
-                console.error('Download attachment error:', err);
-                showAlert('ดาวน์โหลดเอกสารไม่สำเร็จ', 'error');
-            }
-        }
-
-        function getBookings() { return bookingsCache; }
-        
-        async function updateSpecificBookings(updatesObj, notifyText = '') {
-            if (!firebaseDbRef) { showAlert('ยังไม่ได้เชื่อมต่อ Firebase', 'error'); return false; }
-            try {
-                await firebaseDbRef.update(updatesObj);
-            } catch (err) {
-                showAlert('บันทึกฐานข้อมูลออนไลน์ไม่สำเร็จ', 'error');
-                return false;
-            }
-            // Apps Script อ่านข้อมูลจริงจาก Firebase หลังการเขียนสำเร็จ
-            // ไม่ส่ง bookingsCache เพราะอาจเป็นข้อมูลก่อนการแก้ไข
-            void syncToGoogleSheet(false);
-            return true;
-        }
-
-        async function removeBookingRecord(date, zone, idx) {
-            const key = String(idx);
-            const removedRecord = bookingsCache[date]?.[zone]?.[key];
-            const removedAttId = removedRecord?.attachmentId || null;
-
-            appState.selectedSlots = appState.selectedSlots.filter(s => !(s.date === date && s.zone === zone && String(s.idx) === key));
-            if (!firebaseDbRef) { showAlert("ยังไม่ได้เชื่อมต่อ Firebase", "error"); return false; }
-            if (firebaseDbRef) {
-                try { await firebaseDbRef.child(encodeFirebaseKey(date)).child(zone).child(key).remove(); } 
-                catch (err) { showAlert('ลบข้อมูลบน Firebase ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต', 'error'); return false; }
-            }
-
-            if (bookingsCache[date] && bookingsCache[date][zone]) delete bookingsCache[date][zone][key];
-            if (removedAttId && firebaseAttachmentsRef) {
-                let stillUsed = false;
-                Object.values(bookingsCache).forEach(day => {
-                    ['indoor', 'outdoor'].forEach(z => {
-                        Object.values(day[z] || {}).forEach(rec => {
-                            if (rec && rec.attachmentId === removedAttId) stillUsed = true;
-                        });
-                    });
-                });
-                if (!stillUsed) {
-                    firebaseAttachmentsRef.child(removedAttId).remove().catch(() => {});
-                }
-            }
-
-            void syncToGoogleSheet(false); renderAll();
-            const adminDash = document.getElementById('admin-dashboard');
-            if (adminDash && !adminDash.classList.contains('hidden')) renderAdminDashboard();
-            return true;
-        }
-
-        async function saveGoogleScriptUrl() {
-            const url = document.getElementById('gsheet-webapp-url').value.trim();
-            googleScriptWebAppUrl = url || DEFAULT_APPS_SCRIPT_URL;
-            localStorage.setItem("sha2026-gsheet-script-url", googleScriptWebAppUrl);
-            try { if (!firebaseSettingsRef) throw new Error("offline"); await firebaseSettingsRef.set(googleScriptWebAppUrl); } catch (err) { showAlert("บันทึกลิงก์บน Firebase ไม่สำเร็จ", "error"); return; }
-            if (url) { showAlert('บันทึกลิงก์สำเร็จ กำลังซิงค์ข้อมูล...', 'success'); await syncToGoogleSheet(true); } 
-            else { showAlert('รีเซ็ตเป็นลิงก์เริ่มต้นเรียบร้อยแล้ว', 'success'); }
-        }
-
-        let sheetSyncQueue = Promise.resolve();
-        let sheetSyncVersion = 0;
-        function syncToGoogleSheet(isManual = false) {
-            const ticket = ++sheetSyncVersion;
-            const status = document.getElementById('gsheet-sync-status');
-            if (status) status.textContent = 'กำลังส่งคำขออัปเดต Google Sheets...';
-            const run = async () => {
-                const targetUrl = googleScriptWebAppUrl || DEFAULT_APPS_SCRIPT_URL;
-                try {
-                    const parsed = new URL(targetUrl);
-                    if (parsed.protocol !== 'https:' || parsed.hostname !== 'script.google.com' ||
-                        !/^\/macros\/s\/[^/]+\/exec$/.test(parsed.pathname)) throw new Error('INVALID_URL');
-                    // no-cors ส่งคำสั่งได้ แต่ยืนยันผลของ Apps Script ไม่ได้
-                    // ทุกคำขอส่งเฉพาะสัญญาณ; ข้อมูลจาก Firebase จะถูกอ่านที่เซิร์ฟเวอร์
-                    const controller = new AbortController();
-                    const timeout = setTimeout(() => controller.abort(), 25000);
-                    try {
-                        await fetch(targetUrl, {
-                            method: 'POST',
-                            mode: 'no-cors',
-                            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                            body: JSON.stringify({ action: 'syncAllDates', timestamp: new Date().toISOString() }),
-                            signal: controller.signal
-                        });
-                    } finally { clearTimeout(timeout); }
-                    if (status && ticket === sheetSyncVersion) status.textContent = 'ส่งคำขอแล้ว: ' + new Date().toLocaleTimeString('th-TH') + ' (รอ Apps Script / รอบอัตโนมัติ)';
-                    if (isManual) showAlert('ส่งคำขอซิงค์แล้ว กรุณาตรวจสอบข้อมูลใน Sheet หรือ Apps Script Executions', 'success');
-                    return true;
-                } catch (err) {
-                    if (status && ticket === sheetSyncVersion) status.textContent = 'ส่งคำขอไม่สำเร็จ — รอ Trigger อัตโนมัติ / ตรวจสอบ Apps Script URL';
-                    if (isManual) showAlert('ส่งคำขอซิงค์ไม่สำเร็จ โปรดตรวจสอบ Apps Script URL', 'error');
-                    return false;
-                }
-            };
-            sheetSyncQueue = sheetSyncQueue.then(run, run);
-            return sheetSyncQueue;
-        }
-
-        function maskPhoneLast4(p) { const d = String(p||'').replace(/\D/g, ''); return d.length >= 4 ? `***-***-${d.slice(-4)}` : '****'; }
-        function showAlert(msg, type = 'error') {
-            const box = document.getElementById('alert-box');
-            box.className = `mb-6 p-4 rounded-2xl border shadow-sm flex items-center justify-between gap-3 ${type === 'error' ? 'bg-th-danger-bg border-th-danger text-th-danger' : 'bg-th-success-bg border-th-success text-th-success'}`;
-            document.getElementById('alert-icon').className = `fa-solid ${type === 'error' ? 'fa-circle-exclamation' : 'fa-circle-check'} text-lg`;
-            document.getElementById('alert-text').textContent = msg;
-            box.classList.remove('hidden'); setTimeout(() => box.classList.add('hidden'), 4000);
-        }
-        function hideAlert() { document.getElementById('alert-box').classList.add('hidden'); }
-
-        const STEP_ICONS = ['fa-user-pen', 'fa-calendar-days', 'fa-masks-theater', 'fa-users', 'fa-ticket'];
-
-        function updateStepper() {
-            const fill = document.getElementById('stepper-fill');
-            if (fill) fill.style.width = `${(appState.step - 1) * 25}%`;
-            for (let i = 1; i <= 5; i++) {
-                const circle = document.getElementById(`step-circle-${i}`);
-                const label = document.getElementById(`step-label-${i}`);
-                if (!circle || !label) continue;
-                if (i < appState.step) {
-                    circle.className = 'w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all bg-th-accent text-amber-950 shadow';
-                    circle.innerHTML = '<i class="fa-solid fa-check"></i>';
-                    label.className = 'mt-2 text-[11px] sm:text-xs font-bold text-th-accent';
-                } else if (i === appState.step) {
-                    circle.className = 'w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all bg-th-panel border-2 border-th-accent text-th-accent shadow-lg scale-105';
-                    circle.innerHTML = `<i class="fa-solid ${STEP_ICONS[i - 1]}"></i>`;
-                    label.className = 'mt-2 text-[11px] sm:text-xs font-bold text-th-text';
-                } else {
-                    circle.className = 'w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm transition-all bg-th-panel border border-th-border text-th-muted';
-                    circle.innerHTML = `<i class="fa-solid ${STEP_ICONS[i - 1]}"></i>`;
-                    label.className = 'mt-2 text-[11px] sm:text-xs font-medium text-th-muted opacity-70';
-                }
-            }
-        }
-
-        function goToStep(n) { 
-            hideAlert(); 
-            document.querySelectorAll('.step-section').forEach((el, i) => { 
-                if (i+1===n) { el.style.display='block'; setTimeout(()=>el.classList.add('active'),10); } 
-                else { el.classList.remove('active'); el.style.display='none'; } 
-            }); 
-            appState.step=n; 
-            updateStepper(); 
-            renderAll(); 
-            window.scrollTo({top:0,behavior:'smooth'}); 
-        }
-
-        document.getElementById('step1-form').onsubmit = (e) => {
-            e.preventDefault();
-            const n = document.getElementById('guest-name').value.trim(), c = document.getElementById('guest-church').value.trim(), p = document.getElementById('guest-phone').value.trim().replace(/\D/g, '');
-            if (!n || !c || p.length < 9) return showAlert('กรุณากรอกข้อมูลให้ถูกต้อง');
-            appState.name = n; appState.church = c; appState.phone = p; goToStep(2);
-        };
-        function onDateChange() { appState.date = document.getElementById('booking-date').value; renderAll(); }
-        function selectZone(z) { appState.zone = z; renderAll(); }
-        function toggleSlot(date, zone, idx) {
-            const extIdx = appState.selectedSlots.findIndex(s => s.date===date && s.zone===zone && s.idx===idx);
-            if (extIdx >= 0) appState.selectedSlots.splice(extIdx, 1); else appState.selectedSlots.push({ date, zone, idx });
-            renderAll();
-        }
-        function handleStep2Next() { if (appState.selectedSlots.length === 0) return showAlert('กรุณาเลือกรอบเวลาอย่างน้อย 1 รอบ'); goToStep(3); }
-        function handleStep3Next() { appState.desc = document.getElementById('performance-desc').value.trim(); if (!appState.desc) return showAlert('กรุณาระบุรูปแบบการแสดง'); goToStep(4); }
-        function setPerfCount(n) { document.getElementById('perf-count').value = n; renderAll(); }
-        
-        function renderQuickTags() {
-            const tags = t('quickTags');
-            document.getElementById('performance-tags-container').innerHTML = tags.map(tag => `<button type="button" class="px-3 py-1.5 rounded-xl border border-th-border bg-th-card text-xs text-th-text hover:bg-th-accent-light transition" onclick="document.getElementById('performance-desc').value += (document.getElementById('performance-desc').value ? ', ' : '') + '${tag}'">+ ${tag}</button>`).join('');
-        }
-        
-        function renderEq() {
-            const eqLabelsDict = t('eqLabels');
-            document.getElementById('equipment-chips-container').innerHTML = EQ_IDS.map(id => {
-                const checked = appState.eqIds.includes(id);
-                return `<button type="button" onclick="appState.eqIds=appState.eqIds.includes('${id}')?appState.eqIds.filter(i=>i!=='${id}'):[...appState.eqIds,'${id}']; renderEq();" class="p-3 rounded-xl border text-left text-xs font-bold flex justify-between ${checked?'bg-th-accent-light border-th-accent text-th-text':'bg-th-card border-th-border text-th-muted'}">${eqLabelsDict[id]} <i class="fa-solid ${checked?'fa-square-check text-th-accent':'fa-square opacity-50'} text-base"></i></button>`;
-            }).join('');
-        }
-
-        async function submitFinalBooking() {
-            const people = document.getElementById('perf-count').value;
-            if (!people || people < 1) { showAlert('กรุณาระบุจำนวนผู้แสดง'); return; }
-
-            const saved = getBookings();
-            let conflict = false;
-            appState.selectedSlots.forEach(s => { if (saved[s.date]?.[s.zone]?.[String(s.idx)]) conflict = true; });
-            if (conflict) {
-                showAlert('บางรอบเวลาที่เลือกถูกจองไปแล้ว กรุณาเลือกใหม่', 'error');
-                appState.selectedSlots = appState.selectedSlots.filter(s => !saved[s.date]?.[s.zone]?.[String(s.idx)]);
-                goToStep(2); return;
-            }
-
-            const eqLabelsDict = t('eqLabels');
-            const eqText = EQ_IDS.filter(id => appState.eqIds.includes(id)).map(id => eqLabelsDict[id].substring(3)).join(', ') + (document.getElementById('equipment-notes').value.trim() ? ' + ' + document.getElementById('equipment-notes').value.trim() : '');
-            
-            document.getElementById('submit-final-btn').disabled = true;
-
-            let attachmentId = null;
-            let attachmentName = '';
-            if (appState.attachment) {
-                try {
-                    attachmentId = await uploadAttachmentToFirebase(appState.attachment);
-                    attachmentName = appState.attachment.name;
-                } catch (err) {
-                    console.error('Attachment upload failed:', err);
-                    showAlert('อัปโหลดเอกสารแนบไม่สำเร็จ แต่ระบบจะดำเนินการจองให้ต่อ', 'error');
-                }
-            }
-
-            appState.sessionBookings = [];
-            const firebaseUpdates = {}; 
-            const submitTimestamp = getThaiTimestamp();
-
-            appState.selectedSlots.forEach(s => {
-                const slotTimes = getTimeSlotsForZone(s.zone)[s.idx];
-                const record = {
-                    ref: `SHA26-${s.zone==='indoor'?'IN':'OUT'}${s.idx + 1}-${Math.floor(100 + Math.random() * 900)}`,
-                    name: appState.name, church: appState.church, phone: appState.phone,
-                    date: s.date, zone: s.zone, idx: s.idx, time: `${slotTimes[0]}–${slotTimes[1]} น.`,
-                    desc: appState.desc, people: people, eq: eqText,
-                    timestamp: submitTimestamp
-                };
-                if (attachmentId) {
-                    record.attachmentId = attachmentId;
-                    record.attachmentName = attachmentName;
-                }
-                appState.sessionBookings.push(record);
-                firebaseUpdates[`${encodeFirebaseKey(s.date)}/${s.zone}/${s.idx}`] = record;
-            });
-
-            const slotSummary = appState.sessionBookings
-                .map(b => `• ${b.date} | ${b.zone === 'indoor' ? 'อาคารหมอแวลล์' : 'หน้า รพ.'} (${b.time})`)
-                .join('\n');
-
-            const notifyText =
-                `🎄 <b>มีการลงทะเบียนใหม่! (SHAring 2026)</b>\n` +
-                `👤 <b>ผู้จอง:</b> ${escapeHtml(appState.name)}\n` +
-                `⛪ <b>หน่วยงาน:</b> ${escapeHtml(appState.church)}\n` +
-                `📞 <b>โทร:</b> ${escapeHtml(appState.phone)}\n` +
-                `👥 <b>จำนวน:</b> ${escapeHtml(people)} คน\n` +
-                `📅 <b>รอบที่จอง:</b>\n${slotSummary}\n` +
-                `🎭 <b>การแสดง:</b> ${escapeHtml(appState.desc)}\n` +
-                (attachmentName ? `📎 <b>ไฟล์แนบ:</b> ${escapeHtml(attachmentName)}\n` : '') +
-                `🕒 <b>เวลาทำรายการ:</b> ${submitTimestamp}`;
-
-            const savedOk = await updateSpecificBookings(firebaseUpdates, notifyText);
-            document.getElementById('submit-final-btn').disabled = false;
-            if (!savedOk) { appState.sessionBookings = []; return; }
-
-            updateTicketUI();
-            goToStep(5);
-            triggerSparkles();
-            setTimeout(() => downloadTicketImage(true), 800);
-        }
-
-        function updateTicketUI() {
-            const b = appState.sessionBookings;
-            if (b.length === 0) return;
-            document.getElementById('ticket-date-display').textContent = `${t('showDatePrefix')} ${[...new Set(b.map(x=>x.date))].join(', ')}`;
-            document.getElementById('ticket-time-summary').textContent = `⏰ ${b.map(x=>x.time.split('–')[0]).sort()[0]} - ${b.map(x=>x.time.split('–')[1]).sort().reverse()[0]}`;
-            document.getElementById('ticket-church').textContent = b[0].church;
-            document.getElementById('ticket-ref').textContent = `#${b[0].ref}`;
-            document.getElementById('ticket-name-phone').textContent = `${b[0].name} (${maskPhoneLast4(b[0].phone)})`;
-            document.getElementById('ticket-people').textContent = `${b[0].people} ${t('peopleUnit')}`;
-            document.getElementById('ticket-performance').textContent = `${b[0].desc} (${b[0].eq || '-'})`;
-            document.getElementById('ticket-timestamp').textContent = b[0].timestamp || getThaiTimestamp();
-            document.getElementById('ticket-time-list').innerHTML = b.map(x => `<div class="mb-1">📅 ${x.date} | ${x.zone==='indoor'?'🏥 '+t('venueIndoorTitle'):'🎄 '+t('venueOutdoorTitle')} : ${x.time}</div>`).join('');
-
-            const attachRow = document.getElementById('ticket-attach-row');
-            const attachNameEl = document.getElementById('ticket-attach-name');
-            if (b[0].attachmentName) {
-                attachNameEl.textContent = `📎 ${b[0].attachmentName}`;
-                attachRow.classList.remove('hidden');
-            } else {
-                attachRow.classList.add('hidden');
-            }
-        }
-
-        async function downloadTicketImage(auto = false) {
-            const ticket = document.getElementById('ticket-capture-area'), btnText = document.getElementById('dl-btn-text'), autoMsg = document.getElementById('auto-dl-msg');
-            if(!auto && btnText) btnText.textContent = 'กำลังสร้างรูป...';
-            if(autoMsg) autoMsg.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> กำลังสร้างรูปภาพ...';
-            ticket.classList.add('no-anim');
-            try {
-                if (document.fonts && document.fonts.ready) await document.fonts.ready;
-                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-                const canvas = await html2canvas(ticket, { scale: 2, backgroundColor: null, useCORS: true, logging: false });
-                const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-                const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `SHAring2026_${appState.sessionBookings[0]?.ref||'Ticket'}.png`; document.body.appendChild(a); a.click(); a.remove();
-                if (autoMsg) autoMsg.innerHTML = '<i class="fa-solid fa-circle-check mr-1"></i> โหลดรูปบัตรคิวสำเร็จ';
-            } catch (err) {
-                if (autoMsg) autoMsg.innerHTML = '<i class="fa-solid fa-triangle-exclamation mr-1"></i> โหลดรูปไม่สำเร็จ กดโหลดอีกครั้ง';
-            } finally {
-                ticket.classList.remove('no-anim');
-                if(!auto && btnText) btnText.textContent = t('btnDownloadAgain');
-            }
-        }
-
-        async function downloadPastTicket(date, zone, idx) {
-            const b = getBookings()[date]?.[zone]?.[String(idx)];
-            if (!b) return showAlert('ไม่พบข้อมูลการจองนี้', 'error');
-
-            const ticket = document.getElementById('ticket-capture-area'), step5 = document.getElementById('step-5');
-            const originalStyle = step5.style.cssText;
-            
-            document.getElementById('ticket-date-display').textContent = `${t('showDatePrefix')} ${b.date}`;
-            document.getElementById('ticket-time-summary').textContent = `⏰ ${b.time}`;
-            document.getElementById('ticket-church').textContent = b.church;
-            document.getElementById('ticket-ref').textContent = `#${b.ref}`;
-            document.getElementById('ticket-name-phone').textContent = `${b.name} (${maskPhoneLast4(b.phone)})`;
-            document.getElementById('ticket-people').textContent = `${b.people} ${t('peopleUnit')}`;
-            document.getElementById('ticket-performance').textContent = `${b.desc} (${b.eq || '-'})`;
-            document.getElementById('ticket-timestamp').textContent = b.timestamp || '-';
-            document.getElementById('ticket-time-list').innerHTML = `<div class="mb-1">📅 ${b.date} | ${b.zone==='indoor'?'🏥 '+t('venueIndoorTitle'):'🎄 '+t('venueOutdoorTitle')} : ${b.time}</div>`;
-
-            const attachRow = document.getElementById('ticket-attach-row');
-            const attachNameEl = document.getElementById('ticket-attach-name');
-            if (b.attachmentName) {
-                attachNameEl.textContent = `📎 ${b.attachmentName}`;
-                attachRow.classList.remove('hidden');
-            } else {
-                attachRow.classList.add('hidden');
-            }
-
-            step5.style.cssText = 'display: block !important; position: absolute !important; left: -9999px !important; top: 0 !important; opacity: 1 !important;';
-            ticket.classList.add('no-anim');
-            showAlert('กำลังดึงรูปภาพบัตรคิว...', 'success');
-
-            try {
-                if (document.fonts) await document.fonts.ready;
-                await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-                const canvas = await html2canvas(ticket, { scale: 2, backgroundColor: null, useCORS: true });
-                const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-                const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `SHAring2026_${b.ref}.png`; document.body.appendChild(a); a.click(); a.remove();
-                showAlert('ดาวน์โหลดรูปภาพสำเร็จ!', 'success');
-            } catch (err) { showAlert('ไม่สามารถสร้างรูปได้', 'error'); } 
-            finally { ticket.classList.remove('no-anim'); step5.style.cssText = originalStyle; }
-        }
-
-        async function downloadTicketFromModal(role) {
-            let d, z, i;
-            if(role === 'user') { d = document.getElementById('user-edit-date').value; z = document.getElementById('user-edit-zone').value; i = document.getElementById('user-edit-idx').value; } 
-            else { d = document.getElementById('edit-original-date').value || document.getElementById('edit-date-select').value; z = document.getElementById('edit-zone').value; i = document.getElementById('edit-idx').value; }
-            if(d && z && i !== "") await downloadPastTicket(d, z, i);
-        }
-
-        function renderAll() {
-            renderTodayPerformances();
-            const cDateData = getBookings()[appState.date] || { indoor: {}, outdoor: {} };
-            ['indoor', 'outdoor'].forEach(z => {
-                const btn = document.getElementById(`zone-btn-${z}`), avail = document.getElementById(`zone-avail-${z}`);
-                const free = getTimeSlotsForZone(z).length - Object.keys(normalizeZoneSlots(cDateData[z])).length;
-                avail.textContent = free > 0 ? `${t('statusFree')} ${free}` : t('statusFull'); 
-                avail.className = `text-xs font-bold px-2 py-0.5 rounded ${free > 0 ? 'bg-th-success-bg text-th-success' : 'bg-th-danger-bg text-th-danger'}`;
-                btn.className = `text-left p-4 rounded-2xl border transition-all ${appState.zone===z ? 'border-2 border-th-accent bg-th-accent-light':'bg-th-card hover:border-th-accent'}`;
-            });
-            
-            const grid = document.getElementById('slots-grid'); grid.replaceChildren();
-            getTimeSlotsForZone(appState.zone).forEach(([s, e], i) => {
-                const b = normalizeZoneSlots(cDateData[appState.zone])[String(i)], isSel = appState.selectedSlots.some(x => x.date===appState.date && x.zone===appState.zone && x.idx===i);
-                const btn = document.createElement('button'); btn.type = 'button'; btn.disabled = !!b;
-                if (b) { 
-                    btn.className = 'p-4 rounded-2xl border flex flex-col justify-between min-h-[116px] bg-th-danger-bg border-th-danger opacity-85 cursor-not-allowed text-left'; 
-                    btn.innerHTML = `<div class="flex justify-between w-full"><span class="font-bold text-th-danger">${s}-${e}</span><span class="text-[11px] px-2 py-0.5 rounded-full bg-th-danger text-white font-bold">${t('statusBooked')}</span></div><div class="mt-2 text-xs font-bold truncate">${escapeHtml(b.name)} (${maskPhoneLast4(b.phone)})</div><div class="text-[10px] text-th-muted mt-1 truncate"><i class="fa-regular fa-clock mr-1"></i>${escapeHtml(b.timestamp || '-')}</div>`; 
-                } else { 
-                    btn.className = `p-4 rounded-2xl border flex flex-col justify-between min-h-[116px] cursor-pointer transition-all ${isSel?'border-th-accent bg-th-accent-light shadow-md scale-[1.02]':'bg-th-card hover:bg-th-card-hover'}`; 
-                    btn.innerHTML = `<div class="flex justify-between w-full"><span class="font-bold text-th-text">${s}-${e}</span><span class="text-[11px] px-2 py-0.5 rounded-full ${isSel?'bg-th-accent text-amber-950':'bg-th-success-bg text-th-success'} font-bold">${isSel?t('statusSelected'):t('statusFree')}</span></div>`; 
-                    btn.onclick = () => toggleSlot(appState.date, appState.zone, i); 
-                }
-                grid.appendChild(btn);
-            });
-            
-            document.getElementById('slot-zone-pill').textContent = appState.zone === 'indoor' ? `🏥 ${t('venueIndoorTitle')} (${appState.date})` : `🎄 ${t('venueOutdoorTitle')} (${appState.date})`;
-            document.getElementById('selected-slots-count').textContent = `${t('selectedCountPrefix')} ${appState.selectedSlots.length} ${t('selectedCountSuffix')}`;
-            document.getElementById('review-booker').textContent = appState.name || '-';
-            document.getElementById('review-people').textContent = document.getElementById('perf-count').value ? `${document.getElementById('perf-count').value} ${t('peopleUnit')}` : '-';
-            document.getElementById('review-time').innerHTML = appState.selectedSlots.map(s => `<strong>📅 ${s.date}</strong> | ${s.zone==='indoor'?'🏥 '+t('venueIndoorTitle'):'🎄 '+t('venueOutdoorTitle')}: ${getTimeSlotsForZone(s.zone)[s.idx].join('-')}`).join('<br>') || '-';
-
-            const revAttachRow = document.getElementById('review-attach-row');
-            const revAttachEl = document.getElementById('review-attach');
-            if (revAttachRow && revAttachEl) {
-                if (appState.attachment) {
-                    revAttachEl.textContent = `📎 ${appState.attachment.name} (${formatBytes(appState.attachment.size)})`;
-                    revAttachRow.classList.remove('hidden');
-                } else {
-                    revAttachRow.classList.add('hidden');
-                }
-            }
-
-            if (document.getElementById('user-results')) renderPublicSchedule();
-        }
-
-        // ==========================
-        // UI ตารางคิวแบบใหม่ (Glassmorphism + 2 คอลัมน์ + เวลาลงทะเบียน)
-        // ==========================
-        function renderPublicSchedule() {
-            const data = getBookings();
-            const container = document.getElementById('user-results');
-            if (!container) return;
-            let html = '';
-
-            DATES_LIST.forEach(d => {
-                const dayData = data[d] || { indoor: {}, outdoor: {} };
-                
-                let dateHtml = `
-                <div class="mb-8 bg-th-panel rounded-3xl p-4 sm:p-6 border border-th-border/40 shadow-xl relative overflow-hidden">
-                    <div class="absolute -top-12 -right-12 w-40 h-40 bg-th-accent/10 rounded-full blur-3xl pointer-events-none"></div>
-                    
-                    <div class="flex items-center gap-3 mb-5 border-b border-th-border/50 pb-3 relative z-10">
-                        <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-th-accent to-amber-600 text-amber-950 flex items-center justify-center shadow-lg">
-                            <i class="fa-regular fa-calendar-check text-2xl"></i>
-                        </div>
-                        <div>
-                            <h4 class="font-extrabold text-th-text text-xl tracking-wide leading-tight">${d}</h4>
-                            <p class="text-xs text-th-muted mt-0.5">${t('modalScheduleTitle')}</p>
-                        </div>
-                    </div>
-                    
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 relative z-10">
-                `;
-
-                ['indoor', 'outdoor'].forEach(z => {
-                    const venueName = z === 'indoor' ? t('venueIndoorTitle') : t('venueOutdoorTitle');
-                    const venueSub = z === 'indoor' ? t('venueIndoorSub') : t('venueOutdoorSub');
-                    const venueIcon = z === 'indoor' ? '🏥' : '🎄';
-                    const slots = getTimeSlotsForZone(z);
-                    const zoneObj = normalizeZoneSlots(dayData[z]);
-                    
-                    let slotsHtml = '';
-
-                    slots.forEach(([s, e], i) => {
-                        const b = zoneObj[String(i)];
-                        if (b) {
-                            const maskedPhone = maskPhoneLast4(b.phone);
-                            slotsHtml += `
-                            <div class="group relative overflow-hidden bg-th-card border border-th-border/60 rounded-2xl p-3 shadow-sm hover:shadow-lg hover:border-th-accent transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                <div class="absolute left-0 top-0 bottom-0 w-1.5 bg-th-danger group-hover:bg-th-accent transition-colors"></div>
-                                <div class="pl-2.5 flex-1">
-                                    <div class="flex items-center gap-2 mb-1.5">
-                                        <span class="bg-th-danger-bg text-th-danger text-[10px] px-2.5 py-0.5 rounded-full font-bold flex items-center gap-1 shadow-sm"><i class="fa-regular fa-clock"></i> ${s}-${e} น.</span>
-                                    </div>
-                                    <div class="font-bold text-th-text text-sm sm:text-base leading-tight">${escapeHtml(b.name)}</div>
-                                    <div class="text-[11px] sm:text-xs text-th-muted mt-1 flex items-center gap-1.5">
-                                        <i class="fa-solid fa-phone-flip opacity-70 text-th-accent"></i> ${t('bookerPrefix')} ${maskedPhone}
-                                    </div>
-                                    <div class="text-[10px] text-th-muted/80 mt-0.5 flex items-center gap-1">
-                                        <i class="fa-regular fa-clock text-th-accent/80"></i> ${t('registeredAtPrefix')} ${escapeHtml(b.timestamp || '-')}
-                                    </div>
-                                </div>
-                                <button type="button" onclick="openUserSelfEditModal('${d}', '${z}', ${i})" class="shrink-0 w-full sm:w-auto px-4 py-2.5 rounded-xl bg-th-input border border-th-border/50 text-th-accent hover:bg-th-accent hover:text-amber-950 font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-sm">
-                                    <i class="fa-solid fa-pen-to-square"></i> ${t('editOwnBtn')}
-                                </button>
-                            </div>`;
-                        } else {
-                            slotsHtml += `
-                            <div class="flex items-center justify-between p-3 rounded-2xl border border-dashed border-th-border/30 bg-th-input/20 opacity-75 hover:opacity-100 transition-opacity">
-                                <div class="flex items-center gap-2.5">
-                                    <div class="w-6 h-6 rounded-full bg-th-input flex items-center justify-center text-th-muted"><i class="fa-regular fa-clock text-[10px]"></i></div>
-                                    <span class="text-xs text-th-muted font-medium">${s}-${e} น.</span>
-                                </div>
-                                <span class="text-[10px] px-2.5 py-0.5 rounded-full bg-th-success-bg text-th-success font-bold tracking-wide">${t('statusFree')}</span>
-                            </div>`;
-                        }
-                    });
-
-                    dateHtml += `
-                    <div class="flex flex-col h-full">
-                        <div class="flex items-center gap-3 mb-3.5 px-2">
-                            <div class="w-10 h-10 rounded-full bg-th-input border border-th-border/50 text-th-accent flex items-center justify-center shadow-inner text-lg">
-                                ${venueIcon}
-                            </div>
-                            <div>
-                                <h5 class="font-bold text-sm sm:text-base text-th-text leading-tight">${venueName}</h5>
-                                <p class="text-[10px] sm:text-xs text-th-muted mt-0.5">${venueSub}</p>
-                            </div>
-                        </div>
-                        <div class="space-y-2.5 bg-black/10 p-2 sm:p-3 rounded-3xl border border-white/5 flex-1">
-                            ${slotsHtml}
-                        </div>
-                    </div>`;
-                });
-
-                dateHtml += `</div></div>`;
-                html += dateHtml;
-            });
-
-            container.innerHTML = html;
-        }
-
-        function openScheduleModal() { renderPublicSchedule(); document.getElementById('schedule-modal').classList.remove('hidden'); }
-        function closeScheduleModal() { document.getElementById('schedule-modal').classList.add('hidden'); }
-        function openUserSelfEditModal(d, z, i) {
-            const b = getBookings()[d]?.[z]?.[String(i)]; if(!b) return;
-            pendingUserEditTarget = { date: d, zone: z, idx: i };
-            pendingUserEditAttachment = null;
-            document.getElementById('user-verify-slot-info').textContent = `📅 ${d} | ${z==='indoor'?t('venueIndoorTitle'):t('venueOutdoorTitle')} (${b.time})`;
-            document.getElementById('user-verify-booker-hint').textContent = `${t('bookerPrefix')} ${b.name} (${t('phoneLast4Prefix')} ${maskPhoneLast4(b.phone)})`;
-            document.getElementById('user-verify-phone-input').value = '';
-            document.getElementById('user-verify-error').classList.add('hidden');
-            document.getElementById('user-verify-step').classList.remove('hidden');
-            document.getElementById('user-self-edit-form').classList.add('hidden');
-            document.getElementById('user-self-edit-modal').classList.remove('hidden');
-        }
-        function closeUserSelfEditModal() { document.getElementById('user-self-edit-modal').classList.add('hidden'); pendingUserEditTarget = null; pendingUserEditAttachment = null; }
-        
-        function confirmUserPhoneVerification() {
-            const b = getBookings()[pendingUserEditTarget.date]?.[pendingUserEditTarget.zone]?.[pendingUserEditTarget.idx];
-            if(document.getElementById('user-verify-phone-input').value.trim().replace(/\D/g, '') !== String(b.phone).replace(/\D/g, '')) {
-                document.getElementById('user-verify-error').classList.remove('hidden'); return;
-            }
-            document.getElementById('user-verify-error').classList.add('hidden');
-            document.getElementById('user-verify-step').classList.add('hidden');
-            document.getElementById('user-self-edit-form').classList.remove('hidden');
-            document.getElementById('user-edit-date').value = pendingUserEditTarget.date;
-            document.getElementById('user-edit-zone').value = pendingUserEditTarget.zone;
-            document.getElementById('user-edit-idx').value = pendingUserEditTarget.idx;
-            document.getElementById('user-edit-name').value = b.name; document.getElementById('user-edit-church').value = b.church;
-            document.getElementById('user-edit-phone').value = b.phone; document.getElementById('user-edit-people').value = b.people;
-            document.getElementById('user-edit-desc').value = b.desc; document.getElementById('user-edit-eq').value = b.eq || '';
-
-            document.getElementById('user-edit-file-input').value = '';
-            const curAttBox = document.getElementById('user-edit-attach-current');
-            if (b.attachmentId && b.attachmentName) {
-                document.getElementById('user-edit-attach-name').textContent = `📎 ${b.attachmentName}`;
-                document.getElementById('user-edit-attach-dl-btn').onclick = () => downloadAttachment(b.attachmentId);
-                curAttBox.classList.remove('hidden');
-            } else {
-                curAttBox.classList.add('hidden');
-            }
-        }
-
-        document.getElementById('user-self-edit-form').onsubmit = async (e) => {
-            e.preventDefault();
-            const d = document.getElementById('user-edit-date').value, z = document.getElementById('user-edit-zone').value, i = document.getElementById('user-edit-idx').value;
-            const existing = getBookings()[d]?.[z]?.[i]; if(!existing) return;
-            const b = { ...existing };
-            b.name = document.getElementById('user-edit-name').value; b.church = document.getElementById('user-edit-church').value;
-            b.phone = document.getElementById('user-edit-phone').value.replace(/\D/g, ''); b.people = document.getElementById('user-edit-people').value;
-            b.desc = document.getElementById('user-edit-desc').value; b.eq = document.getElementById('user-edit-eq').value;
-
-            if (pendingUserEditAttachment) {
-                try {
-                    const newAttId = await uploadAttachmentToFirebase(pendingUserEditAttachment);
-                    if (newAttId) {
-                        b.attachmentId = newAttId;
-                        b.attachmentName = pendingUserEditAttachment.name;
-                    }
-                } catch (err) {
-                    showAlert('อัปโหลดเอกสารแนบใหม่ไม่สำเร็จ', 'error');
-                }
-            }
-            
-            const updates = {}; updates[`${encodeFirebaseKey(d)}/${z}/${i}`] = b;
-            if (!await updateSpecificBookings(updates)) return;
-            closeUserSelfEditModal(); showAlert('บันทึกสำเร็จ', 'success');
-        };
-
-        async function deleteUserOwnBooking() {
-            if(!confirm(`ยืนยันยกเลิกการจองรอบนี้ใช่หรือไม่?`)) return;
-            if(await removeBookingRecord(document.getElementById('user-edit-date').value, document.getElementById('user-edit-zone').value, document.getElementById('user-edit-idx').value)){
-                closeUserSelfEditModal(); showAlert('ยกเลิกสำเร็จ', 'success');
-            }
-        }
-
-        // ==========================
-        // Admin Logic
-        // ==========================
-        function openAdminModal() { document.getElementById('admin-modal').classList.remove('hidden'); }
-        function closeAdminModal() { document.getElementById('admin-modal').classList.add('hidden'); }
-        function verifyAdmin() {
-            if (btoa(document.getElementById('verify-pwd').value) === 'Q2hhcDIwNjEwLg==' || btoa(document.getElementById('verify-pwd').value) === 'YWRtaW4yMDI2') {
-                document.getElementById('admin-login-box').classList.add('hidden'); document.getElementById('admin-dashboard').classList.remove('hidden'); renderAdminDashboard();
-            } else { document.getElementById('admin-error').classList.remove('hidden'); }
-        }
-        function renderAdminDashboard() {
-            const data = getBookings();
-            ['indoor', 'outdoor'].forEach(z => {
-                const list = document.getElementById(`modal-list-${z}`); list.replaceChildren();
-                DATES_LIST.forEach(d => {
-                    const hd = document.createElement('div'); hd.className='font-bold text-th-accent text-xs mt-3 mb-1 bg-th-accent-light px-2 py-1 rounded'; hd.textContent=`📅 ${d}`; list.appendChild(hd);
-                    getTimeSlotsForZone(z).forEach(([s, e], i) => {
-                        const b = data[d]?.[z]?.[String(i)];
-                        const div = document.createElement('div');
-                        if (b) {
-                            const attachHtml = (b.attachmentId && b.attachmentName)
-                                ? `<div class="mt-1.5"><button type="button" onclick="downloadAttachment('${b.attachmentId}')" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-th-accent-light border border-th-accent/50 text-th-accent text-[10px] font-bold hover:brightness-110"><i class="fa-solid fa-paperclip"></i> ${escapeHtml(b.attachmentName)}</button></div>`
-                                : '';
-                            div.className = 'p-2.5 border bg-th-card rounded-lg mb-1.5 text-xs';
-                            div.innerHTML = `<div class="flex justify-between items-start"><strong class="text-th-text">${s}-${e} น.</strong><div class="flex gap-1"><button onclick="openAdminEdit('${d}','${z}',${i})" class="px-2.5 py-1 bg-blue-500 text-white text-[10px] rounded font-bold">แก้ไข</button><button onclick="deleteBooking('${d}','${z}',${i}, this)" class="px-2.5 py-1 bg-red-500 text-white text-[10px] rounded font-bold">ลบ</button></div></div>
-                                             <div class="text-th-text font-semibold mt-1">${escapeHtml(b.church)} (${escapeHtml(b.name)} / โทร: ${escapeHtml(b.phone)})<br><span class="text-[10px] text-th-muted font-normal"><i class="fa-regular fa-clock"></i> ทำรายการ: ${b.timestamp || '-'}</span>${attachHtml}</div>`;
-                        } else {
-                            div.className = 'p-2 border flex justify-between items-center text-xs opacity-70 mb-1.5 rounded bg-th-input';
-                            div.innerHTML = `<span>${s}-${e} น. <span class="text-[10px] text-th-success">ว่าง</span></span><button onclick="openAdminEdit('${d}','${z}',${i})" class="px-2 py-0.5 bg-th-success text-pine-950 font-bold text-[10px] rounded">เพิ่ม</button>`;
-                        }
-                        list.appendChild(div);
-                    });
-                });
-            });
-        }
-        
-        async function deleteBooking(d, z, i, btn) { 
-            if(!confirm(`ยืนยันลบคิวนี้ใช่หรือไม่?`)) return; 
-            btn.disabled=true; 
-            if(await removeBookingRecord(d, z, i)) showAlert('ลบสำเร็จ', 'success'); 
-        }
-        
-        async function deleteFromAdminEditModal() {
-            if(!confirm(`ยืนยันลบคิวนี้ใช่หรือไม่?`)) return;
-            if(await removeBookingRecord(document.getElementById('edit-original-date').value||document.getElementById('edit-date-select').value, document.getElementById('edit-zone').value, document.getElementById('edit-idx').value)){ 
-                closeAdminEdit(); showAlert('ลบสำเร็จ', 'success'); 
-            }
-        }
-
-        function openAdminEdit(d, z, i) {
-            const b = getBookings()[d]?.[z]?.[i];
-            document.getElementById('edit-original-date').value = d; document.getElementById('edit-date-select').value = d;
-            document.getElementById('edit-zone').value = z; document.getElementById('edit-idx').value = i;
-            
-            const btnDel = document.getElementById('admin-modal-delete-btn'), btnDl = document.getElementById('admin-modal-dl-btn'), tsBox = document.getElementById('admin-edit-timestamp-display');
-            const attBox = document.getElementById('admin-edit-attach-box');
-            if (b) {
-                document.getElementById('edit-name').value = b.name; document.getElementById('edit-church').value = b.church; document.getElementById('edit-phone').value = b.phone;
-                document.getElementById('edit-people').value = b.people; document.getElementById('edit-desc').value = b.desc; document.getElementById('edit-eq').value = b.eq||'';
-                btnDel.classList.remove('hidden'); btnDel.classList.add('flex'); btnDl.classList.remove('hidden'); btnDl.classList.add('flex');
-                if(b.timestamp) { document.getElementById('admin-edit-timestamp-val').textContent = b.timestamp; tsBox.classList.remove('hidden'); } else tsBox.classList.add('hidden');
-                if (b.attachmentId && b.attachmentName) {
-                    document.getElementById('admin-edit-attach-name').textContent = b.attachmentName;
-                    document.getElementById('admin-edit-attach-dl-btn').onclick = () => downloadAttachment(b.attachmentId);
-                    attBox.classList.remove('hidden');
-                } else {
-                    attBox.classList.add('hidden');
-                }
-            } else {
-                document.getElementById('admin-edit-form').reset(); document.getElementById('edit-original-date').value = d; document.getElementById('edit-date-select').value = d;
-                btnDel.classList.add('hidden'); btnDl.classList.add('hidden'); tsBox.classList.add('hidden'); attBox.classList.add('hidden');
-            }
-            document.getElementById('admin-edit-modal').classList.remove('hidden');
-        }
-        function closeAdminEdit() { document.getElementById('admin-edit-modal').classList.add('hidden'); }
-
-        document.getElementById('admin-edit-form').onsubmit = async (e) => {
-            e.preventDefault();
-            const origD = document.getElementById('edit-original-date').value, d = document.getElementById('edit-date-select').value, z = document.getElementById('edit-zone').value, i = document.getElementById('edit-idx').value;
-            const b = getBookings()[origD]?.[z]?.[i] || getBookings()[d]?.[z]?.[i];
-            
-            const record = {
-                ref: b?.ref || `SHA26-${z==='indoor'?'IN':'OUT'}${parseInt(i)+1}-ADM${Math.floor(10+Math.random()*90)}`,
-                name: document.getElementById('edit-name').value, church: document.getElementById('edit-church').value, phone: document.getElementById('edit-phone').value,
-                date: d, zone: z, idx: i, time: `${getTimeSlotsForZone(z)[i][0]}–${getTimeSlotsForZone(z)[i][1]} น.`, desc: document.getElementById('edit-desc').value,
-                people: document.getElementById('edit-people').value, eq: document.getElementById('edit-eq').value,
-                timestamp: b?.timestamp || getThaiTimestamp()
-            };
-            if (b?.attachmentId) {
-                record.attachmentId = b.attachmentId;
-                record.attachmentName = b.attachmentName || '';
-            }
-            const updates = {}; if (origD && origD !== d) updates[`${encodeFirebaseKey(origD)}/${z}/${i}`] = null;
-            updates[`${encodeFirebaseKey(d)}/${z}/${i}`] = record;
-            if (!await updateSpecificBookings(updates)) return; closeAdminEdit(); showAlert('บันทึกสำเร็จ', 'success');
-        };
-        async function handleResetBookings() {
-            if (confirm("ยืนยันล้างข้อมูลตารางการจองทั้งหมดหรือไม่?")) {
-                if (!firebaseDbRef) return showAlert('ยังไม่ได้เชื่อมต่อ Firebase', 'error');
-                try {
-                    await firebaseDbRef.remove();
-                    void syncToGoogleSheet(false);
-                    if (firebaseAttachmentsRef) await firebaseAttachmentsRef.remove();
-                    showAlert('ล้างข้อมูลทั้งหมดแล้ว', 'success');
-                } catch (err) { showAlert('ล้างข้อมูลไม่สำเร็จครบถ้วน โปรดตรวจสอบฐานข้อมูล', 'error'); }
-            }
-        }
-
-        function exportToPDF() {
-            const data = getBookings();
-            let printContent = `
-                <div style="font-family: 'Prompt', sans-serif; padding: 25px; color: #000; background: #fff; width: 850px;">
-                    <h2 style="text-align: center; margin-bottom: 5px; color: #000; font-size: 24px;">ตารางคิวการแสดง Christmas of SHAring 2026</h2>
-                    <p style="text-align: center; margin-bottom: 25px; font-size: 16px; color: #444;">โรงพยาบาลกรุงเทพคริสเตียน (20-25 ธ.ค. 2026)</p>
-            `;
-            DATES_LIST.forEach(d => {
-                printContent += `<h3 style="background:#ddd; padding:6px 10px; margin-top:20px; font-size:16px;">📅 วันที่ ${d}</h3>`;
-                ['indoor', 'outdoor'].forEach(z => {
-                    const venueName = z === 'indoor' ? 'ภายในอาคาร (อาคารหมอแวลล์)' : 'ภายนอกอาคาร (หน้าโรงพยาบาล)';
-                    printContent += `
-                        <h4 style="margin-top: 10px; margin-bottom: 8px; color: #111; font-size: 14px;">📍 ${venueName}</h4>
-                        <table style="width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 15px;">
-                            <thead>
-                                <tr style="background-color: #f3f4f6;">
-                                    <th style="border: 1px solid #999; padding: 8px; text-align: left; width: 15%;">เวลา</th>
-                                    <th style="border: 1px solid #999; padding: 8px; text-align: left; width: 25%;">ผู้ติดต่อ</th>
-                                    <th style="border: 1px solid #999; padding: 8px; text-align: left; width: 25%;">หน่วยงาน</th>
-                                    <th style="border: 1px solid #999; padding: 8px; text-align: left; width: 35%;">หมายเหตุ</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                    `;
-                    const slots = getTimeSlotsForZone(z);
-                    const zoneObj = normalizeZoneSlots((data[d] || {})[z]);
-                    slots.forEach(([s, e], i) => {
-                        const b = zoneObj[String(i)];
-                        if (b) {
-                            printContent += `
-                                <tr>
-                                    <td style="border: 1px solid #999; padding: 6px; font-weight: bold;">${s}-${e} น.</td>
-                                    <td style="border: 1px solid #999; padding: 6px;">${escapeHtml(b.name)}<br><span style="color:#555; font-size:10px;">โทร: ${escapeHtml(b.phone)}</span></td>
-                                    <td style="border: 1px solid #999; padding: 6px; font-weight: bold; color: #166534;">${escapeHtml(b.church)}</td>
-                                    <td style="border: 1px solid #999; padding: 6px; line-height: 1.4;">${escapeHtml(b.desc)} (คน: ${escapeHtml(b.people)})</td>
-                                </tr>
-                            `;
-                        } else {
-                            printContent += `
-                                <tr style="background-color: #fafafa;">
-                                    <td style="border: 1px solid #999; padding: 6px; color: #666;">${s}-${e} น.</td>
-                                    <td style="border: 1px solid #999; padding: 6px; color: #999; text-align: center;" colspan="3">- ว่าง -</td>
-                                </tr>
-                            `;
-                        }
-                    });
-                    printContent += `</tbody></table>`;
-                });
-            });
-            printContent += `</div>`;
-            const tempDiv = document.createElement('div');
-            tempDiv.innerHTML = printContent;
-            tempDiv.style.position = 'absolute';
-            tempDiv.style.left = '-9999px';
-            document.body.appendChild(tempDiv);
-
-            const opt = {
-                margin: 10, filename: 'SHAring_2026_Schedule.pdf',
-                image: { type: 'jpeg', quality: 0.98 },
-                html2canvas: { scale: 2, useCORS: true },
-                jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
-            };
-            html2pdf().set(opt).from(tempDiv.firstElementChild).save().then(() => {
-                document.body.removeChild(tempDiv);
-            });
-        }
-        
-        // =======================
-        // FX & Startup
-        // =======================
-        function initSnowfall() {
-            const cv = document.getElementById('snow-canvas'), ctx = cv.getContext('2d'); let w, h, flakes = [];
-            window.addEventListener('resize', () => { w = cv.width = window.innerWidth; h = cv.height = window.innerHeight; }); window.dispatchEvent(new Event('resize'));
-            for(let i=0;i<60;i++) flakes.push({x:Math.random()*w,y:Math.random()*h,r:Math.random()*2+1,sy:Math.random()*0.8+0.2,sx:(Math.random()-0.5)*0.5,a:Math.random()*Math.PI*2});
-            function draw(){ ctx.clearRect(0,0,w,h); for(let f of flakes){ f.a+=0.01; f.y+=f.sy; f.x+=Math.sin(f.a)*0.3+f.sx; if(f.y>h+5){f.y=-5;f.x=Math.random()*w;} ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,Math.PI*2); ctx.fillStyle='rgba(255,255,255,0.8)'; ctx.fill(); } requestAnimationFrame(draw); } draw();
-        }
-        function triggerSparkles() {
-            const cv = document.getElementById('sparkle-canvas'), ctx = cv.getContext('2d'); cv.width = window.innerWidth; cv.height = window.innerHeight;
-            let particles = [], colors = ['#fbbf24', '#ef4444', '#fcd34d', '#ffffff', '#38bdf8'];
-            for(let i=0;i<80;i++) particles.push({x:cv.width/2,y:cv.height*0.3,vx:(Math.random()-0.5)*15,vy:(Math.random()-0.7)*15,s:Math.random()*5+2,c:colors[Math.floor(Math.random()*colors.length)],a:1});
-            function animate(){ ctx.clearRect(0,0,cv.width,cv.height); let alive=false; for(let p of particles){ if(p.a<=0)continue; alive=true; p.x+=p.vx; p.y+=p.vy; p.vy+=0.2; p.a*=0.95; ctx.globalAlpha=p.a; ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.s,0,Math.PI*2); ctx.fill(); } if(alive) requestAnimationFrame(animate); else ctx.clearRect(0,0,cv.width,cv.height); } animate();
-        }
-        function resetForNewPerson() {
-            appState={...appState, step:1, name:'', church:'', phone:'', selectedSlots:[], desc:'', people:'', eqIds:['mic'], eqNotes:'', attachment:null, sessionBookings:[]};
-            document.getElementById('step1-form').reset();
-            document.getElementById('performance-desc').value='';
-            document.getElementById('perf-count').value='';
-            document.getElementById('equipment-notes').value='';
-            clearSelectedFile();
-            renderEq(); goToStep(1);
-        }
-        
-        window.onload = () => {
-            initLineBrowserBlocker();
-            initSnowfall();
-            initDatabaseConnection();
-            setLanguage(currentLang);
-            updateStepper();
-            if (!bangkokShowClock().key) openWelcomeVenueModal(false);
-            setInterval(renderTodayPerformances, 30000);
-            document.addEventListener('visibilitychange', () => {
-                if (!document.hidden) renderTodayPerformances();
-            });
-        };
-    </script>
-</body>
-</html>
+      });
+    };
+
+    buildRows('🏥 ภายในอาคาร', CONFIG.INDOOR_SLOTS, dayData.indoor);
+    rows.push(['', '', '', '', '', '', '', '', '']);
+    buildRows('🎄 หน้า รพ.', CONFIG.OUTDOOR_SLOTS, dayData.outdoor);
+
+    sheet.getRange('A1:I1').breakApart();
+    sheet.getRange(1, 1, 1, 9).setValues([rows[0]]);
+    sheet.getRange(2, 1, rows.length - 1, 9).setValues(rows.slice(1));
+    sheet.getRange('A1:I1').merge().setBackground('#09281f').setFontColor('#f5cb78').setFontWeight('bold').setFontSize(12);
+    sheet.getRange('A2:I2').setBackground('#1b5c45').setFontColor('#ffffff').setFontWeight('bold');
+
+    const dataRowCount = rows.length - 2;
+    if (dataRowCount > 0) {
+      sheet.getRange(3, 1, dataRowCount, 7).setVerticalAlignment('middle').setHorizontalAlignment('center');
+      sheet.getRange(3, 8, dataRowCount, 1).setVerticalAlignment('middle').setWrap(true);
+      sheet.getRange(3, 9, dataRowCount, 1).setVerticalAlignment('middle').setHorizontalAlignment('center');
+    }
+
+    sheet.setFrozenRows(2);
+    sheet.autoResizeColumns(1, 7);
+    sheet.setColumnWidth(8, 350);
+    sheet.setColumnWidth(9, 140);
+  });
+}
