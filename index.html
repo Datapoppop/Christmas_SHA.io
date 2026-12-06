@@ -188,6 +188,21 @@
             </div>
         </header>
 
+        <!-- Today's performance board: visible only on the official event dates -->
+        <section id="today-show-board" class="hidden festive-panel rounded-3xl p-5 sm:p-7 mb-6 border-2 border-th-accent" aria-labelledby="today-show-title">
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                <div>
+                    <div class="inline-flex items-center gap-2 text-xs font-bold text-th-accent mb-2"><i class="fa-solid fa-music"></i><span data-i18n="todayShowBadge">CHRISTMAS LIVE SCHEDULE</span></div>
+                    <h2 id="today-show-title" class="text-2xl sm:text-3xl font-extrabold text-th-text" data-i18n="todayShowTitle">วันนี้มีวงไหนมาแสดงบ้าง?</h2>
+                    <p id="today-show-date" class="text-sm text-th-accent font-bold mt-1"></p>
+                </div>
+                <span id="today-show-count" class="rounded-full px-3 py-1.5 bg-th-accent-light border border-th-border text-sm font-bold text-th-accent"></span>
+            </div>
+            <p id="today-show-status" class="text-xs text-th-muted mb-3" aria-live="polite"></p>
+            <div id="today-show-lists" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            <p data-i18n="todayShowNote" class="text-xs text-th-muted mt-4">แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง</p>
+        </section>
+
         <section class="festive-panel rounded-3xl overflow-hidden">
             <div class="p-5 sm:p-8 md:p-10">
                 <!-- Stepper -->
@@ -599,6 +614,7 @@
     <script>
         const I18N = {
             th: {
+                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'วันนี้มีวงไหนมาแสดงบ้าง?', todayShowNote: 'แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง', todayShowLoading: 'กำลังโหลดตารางการแสดง...', todayShowOffline: 'ยังเชื่อมต่อไม่ได้ · กำลังรอข้อมูลล่าสุด', todayShowStale: 'ออฟไลน์ · แสดงข้อมูลล่าสุดที่ได้รับ (อาจยังไม่อัปเดต)', todayShowLive: 'อัปเดตตามข้อมูลการจอง', todayShowEmpty: 'ยังไม่มีวงที่จองรอบในสถานที่นี้', todayShowCount: 'รอบที่จอง', todayShowNow: 'ถึงเวลาตามกำหนด', todayShowPast: 'ผ่านช่วงเวลาแล้ว', todayShowNext: 'กำลังจะมาถึง', todayShowUnknown: 'ไม่ระบุชื่อหน่วยงาน',
                 adminBtn: 'ผู้ดูแลระบบ', headerSubtitle: 'ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน', headerDateRange: '📅 จัดแสดงระหว่างวันที่ 20–25 ธันวาคม 2026',
                 checkScheduleBtn: 'ตรวจสอบตารางคิว / แก้ไขข้อมูลการจอง', viewVenueBtn: 'ดูสถานที่ & รอบเวลา',
                 step1Short: '1. ผู้จอง', step2Short: '2. วัน & เวลา', step3Short: '3. รูปแบบ', step4Short: '4. จำนวนคน', step5Short: '5. ยืนยัน',
@@ -628,6 +644,7 @@
                 quickTags: ['ร้องเพลงประสานเสียง', 'ดนตรีโฟลคซอง', 'ละครคริสต์มาส', 'เต้นประกอบเพลง (COVER)', 'ดนตรีสากล (Band)'], eqLabels: { mic: '🎤 ไมโครโฟน', chair: '🪑 เก้าอี้', speaker: '🔊 ลำโพง/เปิด Backing Track' }
             },
             en: {
+                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'Who is performing today?', todayShowNote: 'Based on booked time slots, not confirmation that a performance has started or ended.', todayShowLoading: 'Loading performances...', todayShowOffline: 'Not connected · waiting for the latest schedule', todayShowStale: 'Offline · last received schedule (may be out of date)', todayShowLive: 'Updated from booking data', todayShowEmpty: 'No performances booked at this venue yet', todayShowCount: 'booked slots', todayShowNow: 'Scheduled now', todayShowPast: 'Scheduled time passed', todayShowNext: 'Upcoming', todayShowUnknown: 'Organization not specified',
                 adminBtn: 'Admin', headerSubtitle: 'Christmas Show Registration · Bangkok Christian Hospital', headerDateRange: '📅 Show Dates: 20–25 December 2026',
                 checkScheduleBtn: 'View Schedule / Edit Booking', viewVenueBtn: 'Venues & Schedule',
                 step1Short: '1. Booker', step2Short: '2. Date & Time', step3Short: '3. Show Info', step4Short: '4. Members', step5Short: '5. Pass',
@@ -657,6 +674,7 @@
                 quickTags: ['Christmas Choir', 'Acoustic Folk', 'Christmas Drama', 'Cover Dance', 'Live Band'], eqLabels: { mic: '🎤 Microphone', chair: '🪑 Chairs', speaker: '🔊 Speaker / Backing Track' }
             },
             zh: {
+                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: '今天有哪些演出？', todayShowNote: '根据预约时段显示，不代表实际演出已经开始或结束。', todayShowLoading: '正在加载演出安排…', todayShowOffline: '尚未连接 · 等待最新安排', todayShowStale: '离线 · 显示上次收到的安排（可能已过时）', todayShowLive: '根据预约信息实时更新', todayShowEmpty: '此场地暂无预约演出', todayShowCount: '已预约时段', todayShowNow: '当前预约时段', todayShowPast: '预约时段已过', todayShowNext: '即将演出', todayShowUnknown: '未注明机构',
                 adminBtn: '管理员', headerSubtitle: '圣诞演出预约系统 · 曼谷基督教医院', headerDateRange: '📅 演出日期：2026年12月20日至25日',
                 checkScheduleBtn: '查看排期表 / 修改预约信息', viewVenueBtn: '查看场地与时间',
                 step1Short: '1. 预约人', step2Short: '2. 日期时间', step3Short: '3. 演出形式', step4Short: '4. 人数设备', step5Short: '5. 确认卡',
@@ -767,6 +785,65 @@
         let pendingUserEditAttachment = null;
         let firebaseDbRef = null, firebaseSettingsRef = null, firebaseAttachmentsRef = null, pendingUserEditTarget = null;
         let bookingsCache = createEmptySchedule();
+        let showSnapshotReady = false, showConnected = null, showReadError = false;
+
+        function bangkokShowClock(now = new Date()) {
+            const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
+                hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+            }).formatToParts(now).map(p => [p.type, p.value]));
+            const key = Number(parts.year) === 2026 && Number(parts.month) === 12
+                ? Number(parts.day) + ' ธ.ค. 2026' : '';
+            return { key: DATES_LIST.includes(key) ? key : '', minute: Number(parts.hour)*60 + Number(parts.minute) };
+        }
+        function slotMinute(value) {
+            const [h,m] = value.split('.').map(Number); return h*60+m;
+        }
+        function collectTodayPerformances(date, minute, bookings) {
+            const day = bookings[date] || {};
+            return ['indoor','outdoor'].map(zone => ({
+                zone,
+                rows: getTimeSlotsForZone(zone).flatMap(([start,end],idx) => {
+                    const record = day[zone]?.[String(idx)];
+                    if (!record || !(record.name || record.church)) return [];
+                    return [{
+                        time: start.replace('.',':') + ' – ' + end.replace('.',':'),
+                        group: String(record.church || '').trim(),
+                        state: minute < slotMinute(start) ? 'next' : minute < slotMinute(end) ? 'now' : 'past'
+                    }];
+                })
+            }));
+        }
+        function renderTodayPerformances(now = new Date()) {
+            const board = document.getElementById('today-show-board');
+            if (!board) return;
+            const clock = bangkokShowClock(now);
+            board.classList.toggle('hidden', !clock.key);
+            if (!clock.key) return;
+            const locale = {th:'th-TH',en:'en-GB',zh:'zh-CN'}[currentLang] || 'th-TH';
+            document.getElementById('today-show-date').textContent = new Intl.DateTimeFormat(locale,{
+                timeZone:'Asia/Bangkok',weekday:'long',day:'numeric',month:'long',year:'numeric',calendar:'gregory'
+            }).format(now);
+            const status = document.getElementById('today-show-status');
+            const lists = document.getElementById('today-show-lists');
+            const count = document.getElementById('today-show-count');
+            if (!showSnapshotReady) {
+                status.textContent = t(showReadError || showConnected === false ? 'todayShowOffline' : 'todayShowLoading');
+                count.textContent = '—'; lists.replaceChildren(); return;
+            }
+            status.textContent = t(showReadError || showConnected !== true ? 'todayShowStale' : 'todayShowLive');
+            const zones = collectTodayPerformances(clock.key,clock.minute,getBookings());
+            count.textContent = zones.reduce((n,z)=>n+z.rows.length,0)+' '+t('todayShowCount');
+            lists.innerHTML = zones.map(({zone,rows}) => {
+                const title = zone==='indoor' ? '🏥 '+t('venueIndoorTitle') : '🎄 '+t('venueOutdoorTitle');
+                return `<section class="rounded-2xl border border-th-border bg-th-card p-3 sm:p-4"><h3 class="font-bold text-th-accent text-sm mb-3">${escapeHtml(title)}</h3><div class="space-y-2">${rows.length ? rows.map(r => {
+                    const cls = r.state==='now' ? 'bg-th-success-bg border-th-success' : 'bg-th-input border-th-border';
+                    const badge = r.state==='now' ? 'text-th-success' : 'text-th-muted';
+                    const label = t(r.state==='now'?'todayShowNow':r.state==='past'?'todayShowPast':'todayShowNext');
+                    return `<div class="rounded-xl border ${cls} px-3 py-2.5"><div class="flex flex-wrap justify-between gap-1"><span class="font-bold text-th-accent text-sm">${escapeHtml(r.time)}</span><span class="text-[11px] font-bold ${badge}">${escapeHtml(label)}</span></div><p class="font-bold text-th-text text-sm mt-1 break-words">${escapeHtml(r.group || t('todayShowUnknown'))}</p></div>`;
+                }).join('') : `<p class="text-sm text-th-muted py-3">${escapeHtml(t('todayShowEmpty'))}</p>`}</div></section>`;
+            }).join('');
+        }
 
         function createEmptySchedule() { let initial = {}; DATES_LIST.forEach(d => { initial[d] = { indoor: {}, outdoor: {} }; }); return initial; }
         function encodeFirebaseKey(d) { return String(d).replace(/\./g, '_'); }
@@ -796,6 +873,10 @@
                 if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
                 const db = firebase.app().database();
                 firebaseDbRef = db.ref('bookings_2026');
+                db.ref('.info/connected').on('value', snap => {
+                    showConnected = snap.val() === true;
+                    renderTodayPerformances();
+                });
                 firebaseSettingsRef = db.ref('settings_2026/googleScriptUrl');
                 firebaseAttachmentsRef = db.ref('attachments_2026');
                 
@@ -813,10 +894,13 @@
                     document.getElementById('sync-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
                     document.getElementById('sync-text').textContent = 'ออนไลน์ (Real-time)';
                     bookingsCache = s.val() ? deserializeFromFirebase(s.val()) : createEmptySchedule();
+                    showSnapshotReady = true; showReadError = false;
                     renderAll();
                     if (!document.getElementById('admin-dashboard').classList.contains('hidden')) renderAdminDashboard();
-                });
+                }, () => { showReadError = true; renderTodayPerformances(); });
             } catch (e) {
+                showReadError = true;
+                renderTodayPerformances();
                 document.getElementById('sync-dot').className = 'w-2 h-2 rounded-full bg-amber-400';
                 document.getElementById('sync-text').textContent = 'โหมดออฟไลน์';
             }
@@ -1249,6 +1333,7 @@
         }
 
         function renderAll() {
+            renderTodayPerformances();
             const cDateData = getBookings()[appState.date] || { indoor: {}, outdoor: {} };
             ['indoor', 'outdoor'].forEach(z => {
                 const btn = document.getElementById(`zone-btn-${z}`), avail = document.getElementById(`zone-avail-${z}`);
@@ -1671,7 +1756,11 @@
             initDatabaseConnection();
             setLanguage(currentLang);
             updateStepper();
-            openWelcomeVenueModal(false);
+            if (!bangkokShowClock().key) openWelcomeVenueModal(false);
+            setInterval(renderTodayPerformances, 30000);
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) renderTodayPerformances();
+            });
         };
     </script>
 </body>
