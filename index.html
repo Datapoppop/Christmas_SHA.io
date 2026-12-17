@@ -12,11 +12,10 @@
             var ua = navigator.userAgent || navigator.vendor || window.opera;
             var isLine = /Line\//i.test(ua);
             if (isLine) {
-                var currentUrl = window.location.href;
-                if (currentUrl.indexOf('openExternalBrowser=1') === -1) {
-                    var separator = currentUrl.indexOf('?') === -1 ? '?' : '&';
-                    var redirectUrl = currentUrl + separator + 'openExternalBrowser=1';
-                    window.location.replace(redirectUrl);
+                var currentUrl = new URL(window.location.href);
+                if (currentUrl.searchParams.get('openExternalBrowser') !== '1') {
+                    currentUrl.searchParams.set('openExternalBrowser','1');
+                    window.location.replace(currentUrl.href);
                 }
             }
         })();
@@ -152,7 +151,7 @@
         .ds-art {position:absolute;right:0;bottom:0;height:100%;z-index:-1}
         #daily-summary h1 {font-size:clamp(26px,4vw,40px);line-height:1.4;font-weight:700;margin:4px 0}
         .ds-hero p:first-of-type {color:#ffdc8c;font-weight:600}
-        #ds-days {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:18px 0 26px}
+        #ds-days {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:18px 0 26px}
         #ds-days a {display:grid;place-items:center;border:1px solid var(--th-border);border-radius:16px;background:var(--th-panel);padding:10px 2px;line-height:1.35}
         #ds-days a:hover {border-color:var(--th-accent)}
         #ds-days a[aria-current] {background:var(--th-grad-btn);color:#201803;border-color:transparent}
@@ -195,8 +194,9 @@
             .ds-mast strong {font-size:17px}
             .ds-hero {padding:20px 16px;font-size:13px}
             .ds-art {right:-116px;opacity:.27}
-            #ds-days {grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 20px}
-            #ds-days a {padding:7px 3px;grid-template-columns:1fr 1fr;font-size:13px}
+            #ds-days {grid-template-columns:repeat(8,minmax(0,1fr));gap:7px;margin:12px 0 20px}
+            #ds-days a {grid-column:span 2;padding:7px 1px;grid-template-columns:auto auto;justify-content:center;column-gap:4px;font-size:12px}
+            #ds-days a:nth-child(5) {grid-column:2 / span 2}
             #ds-days b {font-size:21px}
             #ds-days small {grid-column:span 2;font-size:12px}
             .ds-row,.ds-venue header {padding:13px;gap:10px}
@@ -350,7 +350,7 @@
             <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-th-text drop-shadow-sm mb-2">🎄 Christmas of <span class="text-th-danger">SHA</span>ring 2026 🎁</h1>
             <p class="text-th-muted text-sm sm:text-base max-w-2xl mx-auto font-medium">
                 <span data-i18n="headerSubtitle">ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน</span>
-                <span class="block text-xs sm:text-sm mt-1 text-th-accent font-bold" data-i18n="headerDateRange">📅 จัดแสดงระหว่างวันที่ 20–25 ธันวาคม 2026</span>
+                <span class="block text-xs sm:text-sm mt-1 text-th-accent font-bold" data-i18n="headerDateRange">📅 จัดแสดงวันที่ 18 และ 20–25 ธันวาคม 2026</span>
             </p>
             <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                 <a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">สรุปการแสดงรายวัน</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a>
@@ -593,7 +593,7 @@
                     </div>
                     <div>
                         <h3 data-i18n="welcomeTitle" class="font-extrabold text-base sm:text-lg text-th-text leading-tight">สถานที่และรอบเวลาการแสดง</h3>
-                        <p data-i18n="welcomeSub" class="text-[11px] text-th-muted">Christmas of SHAring 2026 (20–25 ธ.ค. 2026)</p>
+                        <p data-i18n="welcomeSub" class="text-[11px] text-th-muted">Christmas of SHAring 2026 (18 และ 20–25 ธ.ค. 2026)</p>
                     </div>
                 </div>
                 <button type="button" onclick="closeWelcomeVenueModal(false)" class="w-8 h-8 rounded-full bg-th-card hover:bg-th-danger hover:text-white transition flex items-center justify-center">
@@ -794,7 +794,7 @@
         const I18N = {
             th: {
                 todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'วันนี้มีวงไหนมาแสดงบ้าง?', todayShowNote: 'แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง', todayShowLoading: 'กำลังโหลดตารางการแสดง...', todayShowOffline: 'ยังเชื่อมต่อไม่ได้ · กำลังรอข้อมูลล่าสุด', todayShowStale: 'ออฟไลน์ · แสดงข้อมูลล่าสุดที่ได้รับ (อาจยังไม่อัปเดต)', todayShowLive: 'อัปเดตตามข้อมูลการจอง', todayShowEmpty: 'ยังไม่มีวงที่จองรอบในสถานที่นี้', todayShowCount: 'รอบที่จอง', todayShowNow: 'ถึงเวลาตามกำหนด', todayShowPast: 'ผ่านช่วงเวลาแล้ว', todayShowNext: 'กำลังจะมาถึง', todayShowUnknown: 'ไม่ระบุชื่อหน่วยงาน',
-                adminBtn: 'ผู้ดูแลระบบ', headerSubtitle: 'ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน', headerDateRange: '📅 จัดแสดงระหว่างวันที่ 20–25 ธันวาคม 2026',
+                adminBtn: 'ผู้ดูแลระบบ', headerSubtitle: 'ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน', headerDateRange: '📅 จัดแสดงวันที่ 18 และ 20–25 ธันวาคม 2026',
                 checkScheduleBtn: 'ตรวจสอบตารางคิว / แก้ไขข้อมูลการจอง', viewVenueBtn: 'ดูสถานที่ & รอบเวลา',
                 step1Short: '1. ผู้จอง', step2Short: '2. วัน & เวลา', step3Short: '3. รูปแบบ', step4Short: '4. จำนวนคน', step5Short: '5. ยืนยัน',
                 step1Badge: 'ขั้นตอนที่ 1 จาก 5', step1Title: 'ข้อมูลผู้จอง', labelName: '1. ชื่อ-นามสกุล ผู้จอง', phName: 'เช่น คุณสมชาย ใจดี',
@@ -814,7 +814,7 @@
                 btnDeleteOwnBooking: 'ยกเลิกการจองรอบนี้ (ลบชื่อออกจากระบบ)', adminModalTitle: 'จัดการระบบ (ผู้ดูแลระบบ)',
                 statusFree: 'ว่าง', statusFull: 'เต็ม', statusBooked: 'จองแล้ว', statusSelected: '✓ เลือกแล้ว', selectedCountPrefix: 'เลือกแล้ว', selectedCountSuffix: 'รอบ',
                 editOwnBtn: 'แก้ไขคิวนี้', bookerPrefix: 'ผู้จอง:', phoneLast4Prefix: 'โทร:', peopleUnit: 'คน', showDatePrefix: '📅 วันที่แสดง:',
-                welcomeTitle: 'สถานที่และรอบเวลาการแสดง', welcomeSub: 'Christmas of SHAring 2026 (20–25 ธ.ค. 2026)',
+                welcomeTitle: 'สถานที่และรอบเวลาการแสดง', welcomeSub: 'Christmas of SHAring 2026 (18 และ 20–25 ธ.ค. 2026)',
                 welcomeIntro: 'กรุณาตรวจสอบสถานที่และช่วงเวลาที่เปิดรับสมัครก่อนเริ่มลงทะเบียน:',
                 welcomeVenue1Title: '1. อาคารหมอแวลล์ (ภายในอาคาร)', welcomeVenue1Time: 'เวลา 09.00 – 15.00 น. (รอบละ 30 นาที)', welcomeVenue1Sub: 'โรงพยาบาลกรุงเทพคริสเตียน • พักเที่ยง 12.00 – 13.00 น.',
                 welcomeVenue2Title: '2. ลานหน้าโรงพยาบาล (ภายนอกอาคาร)', welcomeVenue2Time: 'เวลา 17.00 – 20.00 น. (รอบละ 30 นาที)', welcomeVenue2Sub: 'ลานด้านหน้าโรงพยาบาล ติดถนนสีลม',
@@ -824,7 +824,7 @@
             },
             en: {
                 todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'Who is performing today?', todayShowNote: 'Based on booked time slots, not confirmation that a performance has started or ended.', todayShowLoading: 'Loading performances...', todayShowOffline: 'Not connected · waiting for the latest schedule', todayShowStale: 'Offline · last received schedule (may be out of date)', todayShowLive: 'Updated from booking data', todayShowEmpty: 'No performances booked at this venue yet', todayShowCount: 'booked slots', todayShowNow: 'Scheduled now', todayShowPast: 'Scheduled time passed', todayShowNext: 'Upcoming', todayShowUnknown: 'Organization not specified',
-                adminBtn: 'Admin', headerSubtitle: 'Christmas Show Registration · Bangkok Christian Hospital', headerDateRange: '📅 Show Dates: 20–25 December 2026',
+                adminBtn: 'Admin', headerSubtitle: 'Christmas Show Registration · Bangkok Christian Hospital', headerDateRange: '📅 Show Dates: 18 and 20–25 December 2026',
                 checkScheduleBtn: 'View Schedule / Edit Booking', viewVenueBtn: 'Venues & Schedule',
                 step1Short: '1. Booker', step2Short: '2. Date & Time', step3Short: '3. Show Info', step4Short: '4. Members', step5Short: '5. Pass',
                 step1Badge: 'Step 1 of 5', step1Title: 'Booker & Church Information', labelName: '1. Full Name', phName: 'e.g. John Doe',
@@ -844,7 +844,7 @@
                 btnDeleteOwnBooking: 'Cancel This Booking', adminModalTitle: 'System Management (Admin)',
                 statusFree: 'Available', statusFull: 'Full', statusBooked: 'Booked', statusSelected: '✓ Selected', selectedCountPrefix: 'Selected', selectedCountSuffix: 'slot(s)',
                 editOwnBtn: 'Edit Slot', bookerPrefix: 'Booker:', phoneLast4Prefix: 'Tel:', peopleUnit: 'people', showDatePrefix: '📅 Show Date:',
-                welcomeTitle: 'Performance Venues & Schedule', welcomeSub: 'Christmas of SHAring 2026 (20–25 Dec 2026)',
+                welcomeTitle: 'Performance Venues & Schedule', welcomeSub: 'Christmas of SHAring 2026 (18 and 20–25 Dec 2026)',
                 welcomeIntro: 'Please check the available venues and time slots before registering:',
                 welcomeVenue1Title: '1. Dr. Well Building (Indoor)', welcomeVenue1Time: '09:00 – 15:00 (30-min slots)', welcomeVenue1Sub: 'Bangkok Christian Hospital • Lunch break 12:00 – 13:00',
                 welcomeVenue2Title: '2. Hospital Front Yard (Outdoor)', welcomeVenue2Time: '17:00 – 20:00 (30-min slots)', welcomeVenue2Sub: 'Front yard along Silom Road',
@@ -854,7 +854,7 @@
             },
             zh: {
                 todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: '今天有哪些演出？', todayShowNote: '根据预约时段显示，不代表实际演出已经开始或结束。', todayShowLoading: '正在加载演出安排…', todayShowOffline: '尚未连接 · 等待最新安排', todayShowStale: '离线 · 显示上次收到的安排（可能已过时）', todayShowLive: '根据预约信息实时更新', todayShowEmpty: '此场地暂无预约演出', todayShowCount: '已预约时段', todayShowNow: '当前预约时段', todayShowPast: '预约时段已过', todayShowNext: '即将演出', todayShowUnknown: '未注明机构',
-                adminBtn: '管理员', headerSubtitle: '圣诞演出预约系统 · 曼谷基督教医院', headerDateRange: '📅 演出日期：2026年12月20日至25日',
+                adminBtn: '管理员', headerSubtitle: '圣诞演出预约系统 · 曼谷基督教医院', headerDateRange: '📅 演出日期：2026年12月18日及20日至25日',
                 checkScheduleBtn: '查看排期表 / 修改预约信息', viewVenueBtn: '查看场地与时间',
                 step1Short: '1. 预约人', step2Short: '2. 日期时间', step3Short: '3. 演出形式', step4Short: '4. 人数设备', step5Short: '5. 确认卡',
                 step1Badge: '第 1 步（共 5 步）', step1Title: '预约人及教会/机构信息', labelName: '1. 预约人姓名', phName: '例如：张伟',
@@ -874,7 +874,7 @@
                 btnDeleteOwnBooking: '取消该时段预约', adminModalTitle: '系统管理（管理员）',
                 statusFree: '空闲', statusFull: '已满', statusBooked: '已预约', statusSelected: '✓ 已选', selectedCountPrefix: '已选', selectedCountSuffix: '个时段',
                 editOwnBtn: '修改', bookerPrefix: '预约人:', phoneLast4Prefix: '电话:', peopleUnit: '人', showDatePrefix: '📅 演出日期:',
-                welcomeTitle: '演出场地与时间段', welcomeSub: 'Christmas of SHAring 2026 (2026年12月20–25日)',
+                welcomeTitle: '演出场地与时间段', welcomeSub: 'Christmas of SHAring 2026 (2026年12月18日及20–25日)',
                 welcomeIntro: '请在开始预约前核对开放的演出场地与时间段：',
                 welcomeVenue1Title: '1. Dr. Well 大楼（室内）', welcomeVenue1Time: '09:00 – 15:00（每场30分钟）', welcomeVenue1Sub: '曼谷基督教医院 • 午休时间 12:00 – 13:00',
                 welcomeVenue2Title: '2. 医院前广场（室外）', welcomeVenue2Time: '17:00 – 20:00（每场30分钟）', welcomeVenue2Sub: '是隆路医院正门前广场',
@@ -966,6 +966,139 @@
         let bookingsCache = createEmptySchedule();
         let showSnapshotReady = false, showConnected = null, showReadError = false;
 
+        // The 18th is curated in Sheets and never participates in booking writes or admin edits.
+        const SHEET_DAY = '18 ธ.ค. 2026';
+        const SHOW_DATES = [SHEET_DAY, ...DATES_LIST];
+        const sheetCacheKey = 'sha2026-public-dec18-v1';
+        const sheetDay = {data:null, fetched:0, updated:false, failed:false, pending:false, attempted:0};
+        function parseSheetDay(table) {
+            if (table?.cols?.map(c=>c.id).join(',') !== 'A,B,C,F') throw Error('Unexpected columns');
+            const values = table.rows.map(row=>row.c.map(c=>String(c?.f ?? c?.v ?? '').trim()));
+            // A missing tab can make Google return the first sheet instead.
+            if (!values[0]?.[0]?.includes(SHEET_DAY) || !values[1]?.[3]?.includes('หน่วยงาน')) throw Error('Unexpected schedule');
+            const result = [];
+            let venue = '';
+            for (const [label,time,status,group] of values.slice(2)) {
+                if (label) venue = label;
+                if (!time && !status && !group) continue;
+                const match = time.match(/^(\d{1,2})[.:]([0-5]\d)\s*[-–—−]\s*(\d{1,2})[.:]([0-5]\d)/);
+                if (!venue || !match || !['จองแล้ว','ว่าง'].includes(status)) throw Error('Unexpected slot');
+                const [,h1,m1,h2,m2] = match;
+                const start = h1.padStart(2,'0')+'.'+m1, end = h2.padStart(2,'0')+'.'+m2;
+                if (+h2>23 || start>=end) throw Error('Invalid time');
+                const name = /^[-–—]$/.test(group) ? '' : group;
+                result.push([venue,start,end,status==='จองแล้ว'||!!name,name]);
+            }
+            if (!result.length) throw Error('Missing programme');
+            return result;
+        }
+        function restoreSheetDay() {
+            // Verified public rows only. Always show their original timestamp when offline.
+            const snapshot = {
+                "fetched": 1797484129506, "data": [["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "08.30", "09.30", true, "โรงเรียนกรุงเทพคริสเตียน"],
+                ["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "10.00", "12.00", true, "โรงเรียนสารสาสน์เอกตรา"],
+                ["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "13.00", "13.30", false, ""],
+                ["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "13.30", "14.00", false, ""],
+                ["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "14.00", "14.30", false, ""],
+                ["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "14.30", "15.00", false, ""],
+                ["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "15.00", "15.30", false, ""],
+                ["🏥 ภายในอาคาร (อาคารหมอแวลล์)", "15.30", "16.00", false, ""],
+                ["🎄 ภายนอกอาคาร (หน้า รพ.)", "17.00", "17.30", false, ""],
+                ["🎄 ภายนอกอาคาร (หน้า รพ.)", "17.30", "18.00", false, ""]]
+            };
+            try {
+                const cached = JSON.parse(localStorage.getItem(sheetCacheKey));
+                if (cached?.fetched > snapshot.fetched && cached.fetched <= Date.now() &&
+                    Array.isArray(cached.data) && cached.data.length && cached.data.every(r=>
+                        Array.isArray(r) && r.length===5 && typeof r[0]==='string' &&
+                        [r[1],r[2]].every(x=>typeof x==='string' && /^\d\d\.\d\d$/.test(x)) &&
+                        typeof r[3]==='boolean' && typeof r[4]==='string')) {
+                    snapshot.data=cached.data; snapshot.fetched=cached.fetched;
+                }
+            } catch {}
+            sheetDay.data=snapshot.data;
+            sheetDay.fetched=snapshot.fetched;
+        }
+        restoreSheetDay();
+        // Local files have an opaque origin. Keep the Google callback in a separate sandbox.
+        function readSheetFrame(url,signal) {
+            return new Promise((resolve,reject)=>{
+                const frame=document.createElement('iframe');
+                frame.hidden=true; frame.setAttribute('sandbox','allow-scripts');
+                frame.title='Google Sheets';
+                const done=(data)=>{
+                    window.removeEventListener('message',receive);
+                    signal.removeEventListener('abort',abort);
+                    frame.remove();
+                    if(data?.status==='ok') resolve(data);
+                    else reject(Error('Sheet unavailable'));
+                };
+                const abort=()=>done(null);
+                const receive=e=>{
+                    if(e.source===frame.contentWindow && e.data?.type==='sha18') done(e.data.value);
+                };
+                window.addEventListener('message',receive);
+                signal.addEventListener('abort',abort,{once:true});
+                const code='function send(value){parent.postMessage({type:"sha18",value:value},"*")}'+
+                    'window.google={visualization:{Query:{setResponse:send}}};'+
+                    'var s=document.createElement("script");s.onerror=function(){send(null)};'+
+                    's.src='+JSON.stringify(url.href)+';document.head.appendChild(s);';
+                frame.srcdoc='<script>'+code+'<\/script>';
+                document.body.appendChild(frame);
+            });
+        }
+        async function readPublicSheet(url,signal) {
+            if (location.origin==='null') return readSheetFrame(url,signal);
+            try {
+                const response=await fetch(url,{credentials:'omit',cache:'no-store',signal});
+                if (!response.ok) throw Error('Sheet unavailable');
+                const raw=await response.text();
+                return JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1));
+            } catch (err) {
+                if (signal.aborted) throw err;
+                return readSheetFrame(url,signal);
+            }
+        }
+        async function refreshSheetDay(render, force=false) {
+            const now=Date.now();
+            if (sheetDay.pending || (!force && now-sheetDay.attempted<59000)) return;
+            sheetDay.pending=true;
+            sheetDay.attempted=now;
+            const controller=new AbortController();
+            const timer=setTimeout(()=>controller.abort(),15000);
+            try {
+                const url=new URL('gviz/tq',GOOGLE_SHEET_VIEW_URL);
+                url.searchParams.set('sheet',SHEET_DAY);
+                url.searchParams.set('headers','0');
+                url.searchParams.set('tq','select A,B,C,F');
+                url.searchParams.set('_',String(Math.floor(now/60000)));
+                const body=await readPublicSheet(url,controller.signal);
+                if (body.status!=='ok') throw Error('Invalid response');
+                sheetDay.data=parseSheetDay(body.table);
+                sheetDay.fetched=Date.now();
+                sheetDay.failed=false; sheetDay.updated=true;
+                try {localStorage.setItem(sheetCacheKey,JSON.stringify({data:sheetDay.data,fetched:sheetDay.fetched}));} catch {}
+            } catch { sheetDay.failed=true; }
+            finally {clearTimeout(timer);sheetDay.pending=false;render();}
+        }
+        function sheetStatus() {
+            const stamp = new Intl.DateTimeFormat({th:'th-TH',en:'en-GB',zh:'zh-CN'}[currentLang],{
+                timeZone:'Asia/Bangkok',calendar:'gregory',dateStyle:'short',timeStyle:'short',hourCycle:'h23'
+            }).format(sheetDay.fetched);
+            return (sheetDay.failed?t('sheetBackup'):!sheetDay.updated?t('sheetChecking'):'Google Sheets ·')+' '+stamp;
+        }
+        function sheetVenues(minute) {
+            const venues=new Map();
+            for (const [title,start,end,booked,group] of sheetDay.data) {
+                if (!venues.has(title)) venues.set(title,{title,slots:[],rows:[]});
+                const v=venues.get(title);
+                const idx=v.slots.push([start,end])-1;
+                if (booked) v.rows.push({idx,group,time:start.replace('.',':')+' – '+end.replace('.',':'),
+                    state:minute<slotMinute(start)?'next':minute<slotMinute(end)?'now':'past'});
+            }
+            return Array.from(venues.values());
+        }
+
         function bangkokShowClock(now = new Date()) {
             const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
                 timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit',
@@ -973,15 +1106,16 @@
             }).formatToParts(now).map(p => [p.type, p.value]));
             const key = Number(parts.year) === 2026 && Number(parts.month) === 12
                 ? Number(parts.day) + ' ธ.ค. 2026' : '';
-            return { key: DATES_LIST.includes(key) ? key : '', minute: Number(parts.hour)*60 + Number(parts.minute) };
+            return { key: SHOW_DATES.includes(key) ? key : '', date: Date.UTC(+parts.year,+parts.month-1,+parts.day), minute: Number(parts.hour)*60 + Number(parts.minute) };
         }
         function slotMinute(value) {
             const [h,m] = value.split('.').map(Number); return h*60+m;
         }
         function collectTodayPerformances(date, minute, bookings) {
+            if (date === SHEET_DAY) return sheetVenues(minute);
             const day = bookings[date] || {};
             return ['indoor','outdoor'].map(zone => ({
-                zone,
+                zone, slots:getTimeSlotsForZone(zone), title:t(zone==='indoor'?'venueIndoorTitle':'venueOutdoorTitle'),
                 rows: getTimeSlotsForZone(zone).flatMap(([start,end],idx) => {
                     const record = day[zone]?.[String(idx)];
                     if (!record || !(record.name || record.church)) return [];
@@ -1007,15 +1141,17 @@
             const status = document.getElementById('today-show-status');
             const lists = document.getElementById('today-show-lists');
             const count = document.getElementById('today-show-count');
-            if (!showSnapshotReady) {
+            const manual = clock.key === SHEET_DAY;
+            if (manual) void refreshSheetDay(()=>renderTodayPerformances());
+            if (!manual && !showSnapshotReady) {
                 status.textContent = t(showReadError || showConnected === false ? 'todayShowOffline' : 'todayShowLoading');
                 count.textContent = '—'; lists.replaceChildren(); return;
             }
-            status.textContent = t(showReadError || showConnected !== true ? 'todayShowStale' : 'todayShowLive');
+            status.textContent = manual ? sheetStatus() : t(showReadError || showConnected !== true ? 'todayShowStale' : 'todayShowLive');
             const zones = collectTodayPerformances(clock.key,clock.minute,getBookings());
             count.textContent = zones.reduce((n,z)=>n+z.rows.length,0)+' '+t('todayShowCount');
-            lists.innerHTML = zones.map(({zone,rows}) => {
-                const title = zone==='indoor' ? '🏥 '+t('venueIndoorTitle') : '🎄 '+t('venueOutdoorTitle');
+            lists.innerHTML = zones.map(({zone,rows,title:venueTitle}) => {
+                const title = (manual ? '' : zone==='indoor' ? '🏥 ' : '🎄 ') + venueTitle;
                 return `<section class="rounded-2xl border border-th-border bg-th-card p-3 sm:p-4"><h3 class="font-bold text-th-accent text-sm mb-3">${escapeHtml(title)}</h3><div class="space-y-2">${rows.length ? rows.map(r => {
                     const cls = r.state==='now' ? 'bg-th-success-bg border-th-success' : 'bg-th-input border-th-border';
                     const badge = r.state==='now' ? 'text-th-success' : 'text-th-muted';
@@ -1643,7 +1779,7 @@
             const data = getBookings();
             const container = document.getElementById('user-results');
             if (!container) return;
-            let html = '';
+            let html = '<div class="mb-5"><a class="ds-link" target="_blank" rel="noopener noreferrer" href="?view=daily#day-18">'+t('sheetLink')+' ↗</a></div>';
 
             DATES_LIST.forEach(d => {
                 const dayData = data[d] || { indoor: {}, outdoor: {} };
@@ -2014,7 +2150,8 @@
             savePng:'ดาวน์โหลด PNG', savePdf:'ดาวน์โหลด PDF', copyDay:'คัดลอกลิงก์วันที่เลือก', copied:'คัดลอกลิงก์แล้ว',
             makingFile:'กำลังสร้างไฟล์…', exportError:'ดาวน์โหลดไม่ได้ ลองอีกครั้งหรือกดพิมพ์เพื่อบันทึกเป็น PDF', exported:'สร้างไฟล์เมื่อ',
             dailyTitle:'สรุปการแสดงรายวัน', hospital:'โรงพยาบาลกรุงเทพคริสเตียน',
-            range:'20–25 ธันวาคม 2026 · เวลาประเทศไทย', print:'พิมพ์', retry:'ลองอีกครั้ง',
+            sheetChecking:'กำลังตรวจสอบชีต · ข้อมูลสำรอง ณ', sheetBackup:'เชื่อมต่อชีตไม่ได้ · ข้อมูลสำรอง ณ', sheetLink:'ดูตารางวันที่ 18 ธ.ค. 2026',
+            range:'18 และ 20–25 ธันวาคม 2026 · เวลาประเทศไทย', print:'พิมพ์', retry:'ลองอีกครั้ง',
             showFree:'แสดงรอบว่างด้วย', dayPicker:'เลือกวันแสดง', dailyBooked:'รอบที่จอง',
             dailyFree:'รอบว่าง', dailyGroups:'หน่วยงานไม่ซ้ำ', dailyToday:'วันนี้',
             dailyError:'โหลดตารางไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง', dailyPeople:'ผู้แสดง'
@@ -2023,7 +2160,8 @@
             savePng:'Download PNG', savePdf:'Download PDF', copyDay:'Copy link for this date', copied:'Link copied',
             makingFile:'Preparing file…', exportError:'Download failed. Retry or print to PDF.', exported:'Exported',
             dailyTitle:'Daily performances', hospital:'Bangkok Christian Hospital',
-            range:'20–25 December 2026 · Bangkok time', print:'Print', retry:'Retry',
+            sheetChecking:'Checking sheet · Saved schedule as of', sheetBackup:'Sheet unavailable · Saved schedule as of', sheetLink:'View schedule for 18 Dec 2026',
+            range:'18 and 20–25 December 2026 · Bangkok time', print:'Print', retry:'Retry',
             showFree:'Include available slots', dayPicker:'Select a date', dailyBooked:'Booked slots',
             dailyFree:'Available slots', dailyGroups:'Unique groups', dailyToday:'Today',
             dailyError:'Unable to load the schedule. Check your connection and try again.', dailyPeople:'Performers'
@@ -2032,7 +2170,8 @@
             savePng:'下载 PNG', savePdf:'下载 PDF', copyDay:'复制当天链接', copied:'链接已复制',
             makingFile:'生成文件中…', exportError:'下载失败，请重试或打印为 PDF。', exported:'生成时间',
             dailyTitle:'每日演出安排', hospital:'曼谷基督教医院',
-            range:'2026年12月20日至25日 · 曼谷时间', print:'打印', retry:'重试',
+            sheetChecking:'正在更新 · 备份时间', sheetBackup:'无法连接表格 · 备份时间', sheetLink:'查看2026年12月18日演出安排',
+            range:'2026年12月18日及20日至25日 · 曼谷时间', print:'打印', retry:'重试',
             showFree:'显示空闲时段', dayPicker:'选择日期', dailyBooked:'已预约时段',
             dailyFree:'空闲时段', dailyGroups:'不同团体', dailyToday:'今天',
             dailyError:'无法加载演出安排，请检查网络连接后重试。', dailyPeople:'演出人数'
@@ -2061,17 +2200,18 @@
                 return lines;
             }
             font(27,600);
-            const blocks = venues.map(({zone,rows}) => {
-                const slots = getTimeSlotsForZone(zone);
+            const showPeople = !report.source;
+            const groupWidth = showPeople ? 585 : 736;
+            const blocks = venues.map(({title,slots,rows}) => {
                 const items = slots.flatMap(([start,end],idx) => {
                     const row = rows.find(r => r.idx === idx);
                     if (!row && !includeFree) return [];
-                    const lines = wrap(row ? row.group || t('todayShowUnknown') : t('statusFree'),585);
+                    const lines = wrap(row ? row.group || t('todayShowUnknown') : t('statusFree'),groupWidth);
                     const people = row && Number.isSafeInteger(row.people) && row.people > 0 ? String(row.people) : '—';
                     return [{time:start.replace('.',':') + ' – ' + end.replace('.',':'), free:!row,
                         lines,people,h:28+lines.length*38}];
                 });
-                return {title:t(zone==='indoor'?'venueIndoorTitle':'venueOutdoorTitle'),
+                return {title,
                     count:rows.length + ' / ' + slots.length, items, h:96+(items.length ? items.reduce((n,r)=>n+r.h,0) : 76)};
             });
             const height = 356 + blocks.reduce((n,v)=>n+v.h,0) + 116;
@@ -2106,8 +2246,8 @@
             blocks.forEach(block => {
                 bar(38,y,1004,70,green);
                 label(block.title,64,y+36,29,'#fff',700,'left',604);
-                label(block.count,730,y+36,24,gold,600,'center',126);
-                label(t('dailyPeople'),934,y+36,22,'#fff',500,'center',174);
+                label(block.count,showPeople?730:935,y+36,24,gold,600,'center',126);
+                if (showPeople) label(t('dailyPeople'),934,y+36,22,'#fff',500,'center',174);
                 y+=70;
                 if (!block.items.length) {
                     label(t('todayShowEmpty'),540,y+38,25,muted,500,'center');y+=76;
@@ -2115,19 +2255,20 @@
                 block.items.forEach((r,i) => {
                     bar(38,y,1004,r.h,i%2 ? '#f0f5ee' : '#ffffff');
                     label(r.time,61,y+r.h/2,25,green,700,'left',192);
-                    r.lines.forEach((line,k)=>label(line,277,y+33+k*38,27,r.free?muted:ink,600,'left',585));
-                    label(r.people,934,y+r.h/2,26,ink,600,'center',148);
+                    r.lines.forEach((line,k)=>label(line,277,y+33+k*38,27,r.free?muted:ink,600,'left',groupWidth));
+                    if (showPeople) label(r.people,934,y+r.h/2,26,ink,600,'center',148);
                     y+=r.h;
                 });
                 y+=26;
             });
             const stamp = new Intl.DateTimeFormat(locale,{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short',calendar:'gregory'}).format(new Date());
-            label((live?t('exported'):t('todayShowStale'))+'  ·  '+stamp+'  (UTC+7)',540,y+25,21,green,600,'center');
+            label((report.source || ((live?t('exported'):t('todayShowStale'))+'  ·  '+stamp))+'  (UTC+7)',540,y+25,21,green,600,'center');
             label(t('todayShowNote'),540,y+69,20,muted,400,'center');
             return canvas;
         }
 
         async function downloadDaily(report,kind) {
+            if (document.fonts) await document.fonts.ready;
             const poster = dailyPoster(report);
             const basename = 'Christmas_SHAring_2026-12-' + report.day;
             if (kind === 'png') {
@@ -2154,12 +2295,11 @@
 
         function initDailySchedule() {
             const el = id => document.getElementById('ds-' + id);
-            const days = DATES_LIST.map(key => {
+            const days = SHOW_DATES.map(key => {
                 const day = parseInt(key, 10);
                 return {key, day, hash:'#day-' + day, date:new Date(Date.UTC(2026,11,day))};
             });
-            const zones = ['indoor','outdoor'];
-            const capacity = zones.reduce((n,z) => n + getTimeSlotsForZone(z).length, 0);
+            const ready = d => d.key===SHEET_DAY ? !!sheetDay.data : showSnapshotReady;
             const links = days.map(d => {
                 const link = document.createElement('a');
                 link.href = d.hash;
@@ -2187,7 +2327,7 @@
                         notice(t('exportError'));
                     } finally {
                         busy=false;
-                        el('png').disabled=el('pdf').disabled=!showSnapshotReady;
+                        el('png').disabled=el('pdf').disabled=!report;
                     }
                 };
             }
@@ -2209,7 +2349,9 @@
                 const clock = bangkokShowClock(now);
                 const today = days.find(d => d.key === clock.key);
                 const selected = days.find(d => d.hash === location.hash) || today ||
-                    (now < days[0].date ? days[0] : days[days.length-1]);
+                    days.find(d=>d.date.getTime() >= clock.date) || days[days.length-1];
+                const manual = selected.key===SHEET_DAY;
+                const available = ready(selected);
                 const locale = {th:'th-TH', en:'en-GB', zh:'zh-CN'}[currentLang];
                 const format = options => new Intl.DateTimeFormat(locale,{
                     timeZone:'Asia/Bangkok', calendar:'gregory', ...options
@@ -2218,13 +2360,14 @@
                 const short = format({weekday:'short'});
                 el('date').textContent = full.format(selected.date);
                 document.title = t('dailyTitle') + ' · ' + el('date').textContent + ' | Christmas of SHAring 2026';
-                const live = showSnapshotReady && showConnected === true && !showReadError;
+                const live = manual ? !!sheetDay.updated && !sheetDay.failed : showSnapshotReady && showConnected === true && !showReadError;
                 const status = showSnapshotReady ? (live ? 'todayShowLive' : 'todayShowStale') :
                     (showReadError ? 'dailyError' : showConnected === false ? 'todayShowOffline' : 'todayShowLoading');
-                el('status').textContent = t(status);
+                el('status').textContent = manual ? sheetStatus() : t(status);
                 el('status').classList.toggle('live',live);
-                el('retry').hidden = !showReadError && showConnected !== false;
-                el('print').disabled = !showSnapshotReady;
+                el('retry').hidden = manual ? !sheetDay.failed : !showReadError && showConnected !== false;
+                el('retry').onclick = manual ? ()=>refreshSheetDay(render,true) : ()=>location.reload();
+                el('print').disabled = !available;
 
                 const data = getBookings();
                 // Times on other days are compared with the day in Bangkok, not the device time zone.
@@ -2233,27 +2376,26 @@
                     const venues = collectTodayPerformances(d.key,minute,data);
                     const booked = venues.flatMap(v => v.rows);
                     const link = links[i];
-                    const count = showSnapshotReady ? booked.length + ' / ' + capacity : '—';
+                    const capacity = venues.reduce((sum,v)=>sum+v.slots.length,0);
+                    const count = ready(d) ? booked.length + ' / ' + capacity : '—';
                     const label = d === today ? t('dailyToday') : short.format(d.date);
                     link.innerHTML = '<span>' + escapeHtml(label) + '</span><b>' + d.day + '</b><small>' + count + '</small>';
                     link.setAttribute('aria-label', full.format(d.date) + ' · ' + t('dailyBooked') + ' ' + count);
                     link.title = link.getAttribute('aria-label');
                     if (d === selected) link.setAttribute('aria-current','date');
                     else link.removeAttribute('aria-current');
-                    return {venues,booked};
+                    return {venues,booked,capacity};
                 });
-                const {venues,booked} = breakdown[days.indexOf(selected)];
+                const {venues,booked,capacity} = breakdown[days.indexOf(selected)];
                 const groups = new Set(booked.map(r => r.group.replace(/\s+/g,' ').toLowerCase()).filter(Boolean));
-                report = showSnapshotReady ? {dateText:full.format(selected.date),day:selected.day,venues,booked,groups,capacity,
+                report = available ? {source:manual?sheetStatus():'',dateText:full.format(selected.date),day:selected.day,venues,booked,groups,capacity,
                     includeFree:el('free').checked,live,locale} : null;
                 el('png').disabled = el('pdf').disabled = busy || !report;
                 el('totals').innerHTML = [['dailyBooked',booked.length],['dailyFree',capacity-booked.length],['dailyGroups',groups.size]]
-                    .map(([label,value]) => '<div><b>' + (showSnapshotReady ? value : '—') + '</b><span>' + t(label) + '</span></div>').join('');
-                if (!showSnapshotReady) { el('venues').replaceChildren(); return; }
+                    .map(([label,value]) => '<div><b>' + (available ? value : '—') + '</b><span>' + t(label) + '</span></div>').join('');
+                if (!available) { el('venues').replaceChildren(); return; }
 
-                el('venues').innerHTML = venues.map(({zone,rows}) => {
-                    const title = zone === 'indoor' ? 'venueIndoorTitle' : 'venueOutdoorTitle';
-                    const slots = getTimeSlotsForZone(zone);
+                el('venues').innerHTML = venues.map(({title,slots,rows}) => {
                     const byIndex = new Map(rows.map(row => [row.idx,row]));
                     const items = slots.map(([start,end],i) => {
                         const row = byIndex.get(i);
@@ -2267,7 +2409,7 @@
                             '<div class="ds-slot"><b>' + time + '</b><small>' + phase + '</small></div>' +
                             '<div class="ds-group"><strong>' + group + '</strong>' + people + '</div></li>';
                     }).join('');
-                    return '<section class="ds-venue"><header><div><h3>' + t(title) + '</h3><small>' +
+                    return '<section class="ds-venue"><header><div><h3>' + escapeHtml(title) + '</h3><small>' +
                         slots[0][0].replace('.',':') + ' – ' + slots[slots.length-1][1].replace('.',':') +
                         '</small></div><b>' + rows.length + ' / ' + slots.length + '</b></header>' +
                         (items ? '<ul>' + items + '</ul>' : '<p class="ds-empty">' + t('todayShowEmpty') + '</p>') + '</section>';
@@ -2284,9 +2426,16 @@
             el('lang').onchange = () => { currentLang = el('lang').value; translate(); };
             el('free').onchange = render;
             window.addEventListener('hashchange', render);
-            document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
-            setInterval(() => { if (!document.hidden) render(); }, 30000);
+            function refreshVisible() {
+                if (document.hidden) return;
+                render();
+                void refreshSheetDay(render);
+            }
+            document.addEventListener('visibilitychange',refreshVisible);
+            window.addEventListener('online',()=>refreshSheetDay(render,true));
+            setInterval(refreshVisible,30000);
             translate();
+            void refreshSheetDay(render);
             initDatabaseConnection(render);
         }
 
