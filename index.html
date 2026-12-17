@@ -25,6 +25,9 @@
     <!-- ตั้งค่าโทนสีเริ่มต้น -->
     <script>
         (function () {
+            if (new URLSearchParams(location.search).get('view') === 'daily') {
+                document.documentElement.setAttribute('data-daily','');
+            }
             const savedTheme = localStorage.getItem('sha2026-theme') || 'pine';
             document.documentElement.setAttribute('data-theme', savedTheme);
         })();
@@ -125,10 +128,177 @@
         .slot-card:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 10px 20px -5px rgba(0, 0, 0, 0.15); }
         .lang-btn { transition: all 0.2s; }
         .lang-btn.active { background: var(--th-accent); color: #1a1205; font-weight: 800; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
+        /* Only the summary is visible in the new tab, even before the external CSS loads. */
+        html:not([data-daily]) #daily-summary,
+        html[data-daily] body > :not(#daily-summary),
+        #daily-summary [hidden] {display:none !important}
+        html[data-daily] body {margin:0;padding:0;min-height:100vh;background-size:100% 100%}
+        .ds-link {display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.65rem 1.15rem;border-radius:99px;background:var(--th-grad-btn);color:#251b06;font-size:14px;font-weight:700;text-decoration:none;box-shadow:0 3px 10px #0002}
+        .ds-link:hover {filter:brightness(1.09)}
+        #daily-summary {width:min(1120px,94%);margin:auto;padding:24px 0 36px;font:400 15px/1.55 Prompt,'Noto Sans Thai','Noto Sans SC',Tahoma,sans-serif;--gold:var(--th-accent);--green:var(--th-success)}
+        :root[data-theme="light"] #daily-summary {--gold:#8b4802;--green:#11633b}
+        #daily-summary :is(h1,h2,h3,p,ul) {margin:0;padding:0}
+        #daily-summary :is(button,select,a) {cursor:pointer;color:inherit;text-decoration:none;font:inherit}
+        #daily-summary :focus-visible {outline:3px solid var(--gold);outline-offset:3px}
+        #daily-summary button:disabled {cursor:default;opacity:.55}
+        .ds-mast,.ds-heading,.ds-sync,.ds-venue header,.ds-row,.ds-actions,#ds-print,.ds-heading label {display:flex;align-items:center;justify-content:space-between;gap:10px}
+        .ds-mast {margin-bottom:18px}
+        .ds-mast strong {font:600 21px/1.25 Georgia,serif;color:var(--gold)}
+        .ds-actions {gap:7px;font-size:14px}
+        .ds-actions :is(button,select),#ds-retry {background:var(--th-panel);border:1px solid var(--th-border);border-radius:10px;padding:6px 12px;height:39px}
+        .ds-actions option {color:#14342d;background:#fff}
+        #ds-print svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+        .ds-hero {position:relative;isolation:isolate;overflow:hidden;padding:24px 32px;border-radius:22px;background:linear-gradient(115deg,#09382e,#146250);color:#fff9ed;border:1px solid #dbbb7859}
+        .ds-art {position:absolute;right:0;bottom:0;height:100%;z-index:-1}
+        #daily-summary h1 {font-size:clamp(26px,4vw,40px);line-height:1.4;font-weight:700;margin:4px 0}
+        .ds-hero p:first-of-type {color:#ffdc8c;font-weight:600}
+        #ds-days {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:18px 0 26px}
+        #ds-days a {display:grid;place-items:center;border:1px solid var(--th-border);border-radius:16px;background:var(--th-panel);padding:10px 2px;line-height:1.35}
+        #ds-days a:hover {border-color:var(--th-accent)}
+        #ds-days a[aria-current] {background:var(--th-grad-btn);color:#201803;border-color:transparent}
+        #ds-days b {font-size:26px;font-variant-numeric:tabular-nums}
+        #ds-days small {font-size:13px}
+        #ds-days a:not([aria-current]) small {color:var(--th-muted)}
+        .ds-heading {flex-wrap:wrap;margin:16px 0 12px}
+        #daily-summary h2 {font-size:clamp(20px,2.4vw,26px);font-weight:700}
+        .ds-heading label {font-size:14px;cursor:pointer;gap:7px}
+        #ds-free {width:17px;height:17px;accent-color:var(--th-accent);margin:0}
+        #ds-totals {display:grid;grid-template-columns:repeat(3,1fr);border-radius:16px;background:var(--th-panel);border:1px solid var(--th-border);padding:13px 0}
+        #ds-totals div {display:flex;align-items:center;justify-content:center;gap:12px}
+        #ds-totals div+div {border-left:1px solid var(--th-border)}
+        #ds-totals b {font-size:26px;color:var(--gold);line-height:1.3}
+        .ds-sync {justify-content:flex-start;color:var(--th-muted);font-size:13px;margin:13px 2px}
+        #ds-status:before {content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);margin-right:8px}
+        #ds-status.live:before {background:var(--green)}
+        #ds-venues {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+        .ds-venue {background:var(--th-panel);border:1px solid var(--th-border);border-radius:18px;overflow:hidden}
+        .ds-venue header {padding:17px 20px;background:var(--th-accent-light)}
+        #daily-summary h3 {font-size:17px;font-weight:700;color:var(--gold)}
+        .ds-venue header small,.ds-row small,.ds-empty,#daily-summary footer {font-size:13px;color:var(--th-muted)}
+        .ds-venue header b {white-space:nowrap;font-size:14px}
+        .ds-row {padding:14px 20px;border-top:1px solid var(--th-border);align-items:baseline;gap:16px}
+        .ds-slot {flex:none;font-variant-numeric:tabular-nums}
+        .ds-slot b {color:var(--gold);font-size:14px}
+        .ds-row small {display:block;margin-top:2px}
+        .ds-group {flex:1;min-width:0;overflow-wrap:anywhere}
+        .ds-row.now {background:var(--th-success-bg);box-shadow:inset 4px 0 var(--green)}
+        .ds-row.now .ds-slot small,.ds-free-row .ds-group {color:var(--green)}
+        #daily-summary .ds-empty {text-align:center;padding:30px 12px}
+        #daily-summary footer {margin-top:20px;text-align:center}
+        @media (max-width:850px) {
+            #ds-venues {grid-template-columns:1fr}
+            .ds-art {right:-70px;opacity:.65}
+            #ds-totals div {flex-direction:column;gap:2px;text-align:center;font-size:13px}
+        }
+        @media (max-width:650px) {
+            #daily-summary {width:92%;padding-top:16px}
+            .ds-mast strong {font-size:17px}
+            .ds-hero {padding:20px 16px;font-size:13px}
+            .ds-art {right:-116px;opacity:.27}
+            #ds-days {grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 20px}
+            #ds-days a {padding:7px 3px;grid-template-columns:1fr 1fr;font-size:13px}
+            #ds-days b {font-size:21px}
+            #ds-days small {grid-column:span 2;font-size:12px}
+            .ds-row,.ds-venue header {padding:13px;gap:10px}
+            .ds-slot b {font-size:13px}
+            .ds-slot small {font-size:11px}
+            .ds-actions :is(select,button) {padding:4px 7px;white-space:nowrap}
+            #ds-print {gap:5px}
+            #daily-summary h3 {font-size:15px}
+        }
+        @media print {
+            html[data-daily] body {background:white}
+            #daily-summary {width:100%;padding:0;font-size:10pt;--th-border:#ccc;--th-muted:#444;--green:#111;--gold:#111}
+            #daily-summary * {color:#111 !important;background:none !important;box-shadow:none !important}
+            #daily-summary :is(.ds-art,.ds-actions,.ds-heading label,#ds-days,#ds-retry) {display:none}
+            .ds-mast,.ds-heading,.ds-sync {margin:6px 0}
+            #daily-summary h1,#daily-summary h2 {font-size:16pt}
+            .ds-hero {padding:0;border:none}
+            #ds-venues {display:block}
+            .ds-venue {margin:10px 0;overflow:visible}
+            .ds-venue header {break-after:avoid}
+            .ds-row,.ds-venue header {break-inside:avoid;padding:5px 10px}
+            .ds-slot {min-width:110px}
+            .ds-row small {display:inline;margin-left:7px}
+            #ds-totals {padding:4px}
+        }
+        .ds-tools {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 16px}
+        .ds-tools button {border:1px solid var(--th-border);border-radius:12px;background:var(--th-panel);padding:9px 15px}
+        #daily-summary .ds-tools button {display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:600;font-size:14px}
+        #daily-summary #ds-png {color:#221906;background:var(--th-grad-btn)}
+        .ds-tools button:hover {border-color:var(--th-accent)}
+        .ds-tools svg {height:18px;width:18px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+        #ds-notice {color:var(--gold);font-size:14px}
+        @media(max-width:650px) {
+            #daily-summary .ds-tools button {flex:1;padding:9px 6px;font-size:13px;white-space:nowrap}
+            #daily-summary .ds-tools #ds-copy {flex-basis:100%}
+            #ds-notice:empty {display:none}
+        }
+        @media print {
+            html[data-daily] body {min-height:0}
+            .ds-tools {display:none}
+            #ds-totals div {flex-direction:row;gap:8px}
+        }
+        #welcome-venue-modal > div {max-height:calc(100vh - 2rem);max-height:calc(100dvh - 2rem);overflow-y:auto;overscroll-behavior:contain}
+        @media (max-width:650px) {
+            .ds-mast strong {max-width:14ch}
+            .ds-art {right:-50px;opacity:.22}
+        }
     </style>
 </head>
 
 <body class="py-6 px-3 sm:py-10 sm:px-6">
+
+    <!-- Separate, read-only daily schedule. -->
+    <main id="daily-summary" aria-labelledby="daily-title">
+        <div class="ds-mast">
+            <strong>Christmas of SHAring 2026</strong>
+            <div class="ds-actions">
+                <select id="ds-lang" aria-label="ภาษา / Language / 语言">
+                    <option value="th">ไทย</option><option value="en">EN</option><option value="zh">中文</option>
+                </select>
+                <button type="button" id="ds-print" onclick="window.print()" disabled>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V2h12v6M6 18H2V8h20v10h-4M6 14h12v8H6zM17 11h2"/></svg>
+                    <span data-ds="print"></span>
+                </button>
+            </div>
+        </div>
+        <header class="ds-hero">
+            <svg viewBox="0 0 400 150" aria-hidden="true" class="ds-art">
+                <defs>
+                    <path id="ds-fir" d="M0 0L-17 35H-8L-26 65H-14L-34 100H34L14 65H26L8 35H17Z"/>
+                    <path id="ds-star" d="M0-14Q1-1 10 0Q1 1 0 14Q-1 1-10 0Q-1-1 0-14"/>
+                </defs>
+                <g fill="#ffdc8c"><use href="#ds-star" transform="translate(209 47) scale(1.5)"/><use href="#ds-star" x="336" y="31"/><use href="#ds-star" transform="translate(99 76) scale(.6)"/><circle cx="145" cy="36" r="2"/><circle cx="285" cy="22" r="2"/><circle cx="249" cy="68" r="2"/><circle cx="59" cy="50" r="1.6"/><circle cx="363" cy="61" r="1.6"/></g>
+                <path d="M0 150Q76 142 219 97T400 86V150Z" fill="#9cd8b9" opacity=".19"/>
+                <g fill="#92c6a4" opacity=".44"><use href="#ds-fir" transform="translate(173 73) scale(.72)"/><use href="#ds-fir" transform="translate(363 71) scale(.65)"/><use href="#ds-fir" x="294" y="43"/></g>
+                <path d="M28 150Q95 102 216 122T400 94V150Z" fill="#073931"/>
+                <g fill="#073931"><use href="#ds-fir" x="213" y="73"/><use href="#ds-fir" transform="translate(321 63) scale(.78)"/><use href="#ds-fir" transform="translate(125 87) scale(.6)"/></g>
+                <g stroke="#f9d992" fill="none" stroke-width="1.6"><use href="#ds-fir" transform="translate(267 55) scale(.91)"/><path d="M262 88l10-8m-18 32 24-16m-31 41 38-26"/></g>
+            </svg>
+            <p data-ds="hospital"></p>
+            <h1 id="daily-title" data-ds="dailyTitle"></h1>
+            <p data-ds="range"></p>
+        </header>
+        <nav id="ds-days"></nav>
+        <div class="ds-heading">
+            <h2 id="ds-date" aria-live="polite"></h2>
+            <label><input type="checkbox" id="ds-free"><span data-ds="showFree"></span></label>
+        </div>
+        <div id="ds-totals"></div>
+        <div class="ds-sync">
+            <span role="status" id="ds-status"></span>
+            <button type="button" id="ds-retry" onclick="location.reload()" data-ds="retry" hidden></button>
+        </div>
+        <div class="ds-tools">
+            <button type="button" id="ds-png" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span data-ds="savePng"></span></button>
+            <button type="button" id="ds-pdf" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5ZM14 2v6h5M9 12h6m-6 5h6"/></svg><span data-ds="savePdf"></span></button>
+            <button type="button" id="ds-copy" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span data-ds="copyDay"></span></button>
+            <span id="ds-notice" role="status"></span>
+        </div>
+        <div id="ds-venues"></div>
+        <footer data-ds="todayShowNote"></footer>
+    </main>
 
     <div id="line-browser-blocker" class="fixed inset-0 z-[100] hidden flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
         <div class="w-full max-w-md rounded-3xl p-6 text-center festive-panel border-2 border-th-accent shadow-2xl space-y-4">
@@ -183,6 +353,7 @@
                 <span class="block text-xs sm:text-sm mt-1 text-th-accent font-bold" data-i18n="headerDateRange">📅 จัดแสดงระหว่างวันที่ 20–25 ธันวาคม 2026</span>
             </p>
             <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                <a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">สรุปการแสดงรายวัน</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a>
                 <button type="button" onclick="openScheduleModal()" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-th-input hover:bg-th-accent-light border border-th-border text-sm text-th-text font-bold transition shadow-md"><i class="fa-solid fa-calendar-days text-th-accent"></i> <span data-i18n="checkScheduleBtn">ตรวจสอบตารางคิว / แก้ไขข้อมูลการจอง</span></button>
                 <button type="button" onclick="openWelcomeVenueModal(true)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-th-card hover:bg-th-accent-light border border-th-border text-xs sm:text-sm text-th-text font-bold transition shadow-md"><i class="fa-solid fa-location-dot text-th-accent"></i> <span data-i18n="viewVenueBtn">ดูสถานที่ & รอบเวลา</span></button>
             </div>
@@ -457,6 +628,7 @@
                     </div>
                 </div>
 
+                <div class="flex justify-center"><a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">สรุปการแสดงรายวัน</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a></div>
                 <!-- หมายเหตุเพิ่มเติม -->
                 <div class="p-3.5 rounded-xl bg-th-accent-light border border-th-border text-xs text-th-text leading-relaxed flex items-start gap-2.5">
                     <i class="fa-solid fa-circle-info text-th-accent mt-0.5 shrink-0"></i>
@@ -568,8 +740,9 @@
                         <button type="button" onclick="checkIntegrationStatus()" class="px-3 py-2 rounded-lg bg-th-input border border-th-border font-bold text-xs"><i class="fa-solid fa-link text-th-accent"></i> ตรวจสอบการเชื่อมต่อ</button>
                         <div class="flex gap-2 text-xs items-center"><label class="text-th-muted font-semibold">Apps Script URL:</label><input id="gsheet-webapp-url" type="url" class="flex-1 p-2 rounded-lg bg-th-input border"><button onclick="saveGoogleScriptUrl()" class="px-4 py-2 rounded-lg bg-th-input border font-bold">บันทึกลิงก์</button></div>
                     </div>
-                    <div class="flex justify-between bg-th-accent-light p-3 rounded-xl border items-center">
+                    <div class="flex flex-wrap gap-2 justify-between bg-th-accent-light p-3 rounded-xl border items-center">
                         <span class="font-bold">ตารางคิวทั้งหมด (แยกตามวัน)</span>
+                        <a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">สรุปการแสดงรายวัน</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a>
                         <div class="flex gap-2"><button onclick="exportToPDF()" class="px-4 py-2 bg-th-success text-pine-950 rounded-lg text-xs font-bold"><i class="fa-solid fa-file-pdf"></i> Export PDF</button><button onclick="handleResetBookings()" class="px-4 py-2 bg-th-danger text-white rounded-lg text-xs font-bold"><i class="fa-solid fa-trash-can"></i> ล้างข้อมูลทั้งหมด</button></div>
                     </div>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -813,6 +986,7 @@
                     const record = day[zone]?.[String(idx)];
                     if (!record || !(record.name || record.church)) return [];
                     return [{
+                        idx, people: Number(record.people),
                         time: start.replace('.',':') + ' – ' + end.replace('.',':'),
                         group: String(record.church || '').trim(),
                         state: minute < slotMinute(start) ? 'next' : minute < slotMinute(end) ? 'now' : 'past'
@@ -872,17 +1046,26 @@
             return res;
         }
 
-        function initDatabaseConnection() {
-            document.getElementById('google-sheet-open-link').href = GOOGLE_SHEET_VIEW_URL;
-            if(googleScriptWebAppUrl) document.getElementById('gsheet-webapp-url').value = googleScriptWebAppUrl;
+        function initDatabaseConnection(renderSummary = null) {
+            const refreshBoard = renderSummary || renderTodayPerformances;
             try {
                 if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
                 const db = firebase.app().database();
                 firebaseDbRef = db.ref('bookings_2026');
                 db.ref('.info/connected').on('value', snap => {
                     showConnected = snap.val() === true;
-                    renderTodayPerformances();
+                    refreshBoard();
                 });
+                firebaseDbRef.on('value', (s) => {
+                    bookingsCache = deserializeFromFirebase(s.val());
+                    showSnapshotReady = true; showReadError = false;
+                    if (renderSummary) return renderSummary();
+                    document.getElementById('sync-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
+                    document.getElementById('sync-text').textContent = 'ออนไลน์ (Real-time)';
+                    renderAll();
+                    if (!document.getElementById('admin-dashboard').classList.contains('hidden')) renderAdminDashboard();
+                }, () => { showReadError = true; refreshBoard(); });
+                if (renderSummary) return;
                 firebaseSettingsRef = db.ref('settings_2026/googleScriptUrl');
                 firebaseAttachmentsRef = db.ref('attachments_2026');
                 
@@ -898,17 +1081,10 @@
                     }
                     if(previousScriptUrl!==googleScriptWebAppUrl && !document.getElementById('admin-dashboard').classList.contains('hidden')) void checkIntegrationStatus();
                 });
-                firebaseDbRef.on('value', (s) => {
-                    document.getElementById('sync-dot').className = 'w-2 h-2 rounded-full bg-emerald-400 animate-ping';
-                    document.getElementById('sync-text').textContent = 'ออนไลน์ (Real-time)';
-                    bookingsCache = s.val() ? deserializeFromFirebase(s.val()) : createEmptySchedule();
-                    showSnapshotReady = true; showReadError = false;
-                    renderAll();
-                    if (!document.getElementById('admin-dashboard').classList.contains('hidden')) renderAdminDashboard();
-                }, () => { showReadError = true; renderTodayPerformances(); });
             } catch (e) {
                 showReadError = true;
-                renderTodayPerformances();
+                refreshBoard();
+                if (renderSummary) return;
                 document.getElementById('sync-dot').className = 'w-2 h-2 rounded-full bg-amber-400';
                 document.getElementById('sync-text').textContent = 'โหมดออฟไลน์';
             }
@@ -1832,7 +2008,292 @@
             renderEq(); goToStep(1);
         }
         
+        // A direct link with ?view=daily works independently of the booking tab.
+        const dailyMode = document.documentElement.hasAttribute('data-daily');
+        Object.assign(I18N.th, {
+            savePng:'ดาวน์โหลด PNG', savePdf:'ดาวน์โหลด PDF', copyDay:'คัดลอกลิงก์วันที่เลือก', copied:'คัดลอกลิงก์แล้ว',
+            makingFile:'กำลังสร้างไฟล์…', exportError:'ดาวน์โหลดไม่ได้ ลองอีกครั้งหรือกดพิมพ์เพื่อบันทึกเป็น PDF', exported:'สร้างไฟล์เมื่อ',
+            dailyTitle:'สรุปการแสดงรายวัน', hospital:'โรงพยาบาลกรุงเทพคริสเตียน',
+            range:'20–25 ธันวาคม 2026 · เวลาประเทศไทย', print:'พิมพ์', retry:'ลองอีกครั้ง',
+            showFree:'แสดงรอบว่างด้วย', dayPicker:'เลือกวันแสดง', dailyBooked:'รอบที่จอง',
+            dailyFree:'รอบว่าง', dailyGroups:'หน่วยงานไม่ซ้ำ', dailyToday:'วันนี้',
+            dailyError:'โหลดตารางไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง', dailyPeople:'ผู้แสดง'
+        });
+        Object.assign(I18N.en, {
+            savePng:'Download PNG', savePdf:'Download PDF', copyDay:'Copy link for this date', copied:'Link copied',
+            makingFile:'Preparing file…', exportError:'Download failed. Retry or print to PDF.', exported:'Exported',
+            dailyTitle:'Daily performances', hospital:'Bangkok Christian Hospital',
+            range:'20–25 December 2026 · Bangkok time', print:'Print', retry:'Retry',
+            showFree:'Include available slots', dayPicker:'Select a date', dailyBooked:'Booked slots',
+            dailyFree:'Available slots', dailyGroups:'Unique groups', dailyToday:'Today',
+            dailyError:'Unable to load the schedule. Check your connection and try again.', dailyPeople:'Performers'
+        });
+        Object.assign(I18N.zh, {
+            savePng:'下载 PNG', savePdf:'下载 PDF', copyDay:'复制当天链接', copied:'链接已复制',
+            makingFile:'生成文件中…', exportError:'下载失败，请重试或打印为 PDF。', exported:'生成时间',
+            dailyTitle:'每日演出安排', hospital:'曼谷基督教医院',
+            range:'2026年12月20日至25日 · 曼谷时间', print:'打印', retry:'重试',
+            showFree:'显示空闲时段', dayPicker:'选择日期', dailyBooked:'已预约时段',
+            dailyFree:'空闲时段', dailyGroups:'不同团体', dailyToday:'今天',
+            dailyError:'无法加载演出安排，请检查网络连接后重试。', dailyPeople:'演出人数'
+        });
+
+        // Paint only the public programme. Never export the booking forms or private fields.
+        function dailyPoster(report) {
+            const {dateText, venues, booked, groups, capacity, includeFree, live, locale} = report;
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const width = 1080, scale = 2;
+            const pine = '#0b4337', gold = '#ffe3a1', green = '#16594a', ink = '#173b33', muted = '#48675f';
+            const font = (size,weight=500) => {
+                ctx.font = weight + ' ' + size + 'px Prompt, "Noto Sans Thai", "Noto Sans SC", Tahoma, sans-serif';
+            };
+            function wrap(value, limit) {
+                const parts = typeof Intl.Segmenter === 'function' ?
+                    Array.from(new Intl.Segmenter(locale,{granularity:'grapheme'}).segment(value),p=>p.segment) : Array.from(value);
+                let line = '';
+                const lines = [];
+                for (const part of parts) {
+                    if (line && ctx.measureText(line + part).width > limit) { lines.push(line); line = ''; }
+                    line += part;
+                }
+                if (line) lines.push(line);
+                return lines;
+            }
+            font(27,600);
+            const blocks = venues.map(({zone,rows}) => {
+                const slots = getTimeSlotsForZone(zone);
+                const items = slots.flatMap(([start,end],idx) => {
+                    const row = rows.find(r => r.idx === idx);
+                    if (!row && !includeFree) return [];
+                    const lines = wrap(row ? row.group || t('todayShowUnknown') : t('statusFree'),585);
+                    const people = row && Number.isSafeInteger(row.people) && row.people > 0 ? String(row.people) : '—';
+                    return [{time:start.replace('.',':') + ' – ' + end.replace('.',':'), free:!row,
+                        lines,people,h:28+lines.length*38}];
+                });
+                return {title:t(zone==='indoor'?'venueIndoorTitle':'venueOutdoorTitle'),
+                    count:rows.length + ' / ' + slots.length, items, h:96+(items.length ? items.reduce((n,r)=>n+r.h,0) : 76)};
+            });
+            const height = 356 + blocks.reduce((n,v)=>n+v.h,0) + 116;
+            canvas.width = width*scale; canvas.height = height*scale;
+            ctx.scale(scale,scale);
+            function bar(x,y,w,h,color) {ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
+            function label(value,x,y,size,color,weight=500,align='left',maxWidth=980) {
+                font(size,weight);ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';
+                ctx.fillText(value,x,y,maxWidth);
+            }
+            bar(0,0,width,height,'#fffcf4');
+            bar(0,0,width,232,pine);
+            bar(0,232,width,5,'#d8ac62');
+            for (const [x,y,r] of [[75,75,19],[130,52,7],[1005,75,19],[950,52,7],[93,168,9],[987,168,9]]) {
+                ctx.fillStyle=gold;ctx.beginPath();ctx.moveTo(x,y-r);
+                for(let j=0;j<4;j++){
+                    const a=j*Math.PI/2;
+                    ctx.quadraticCurveTo(x,y,x+r*Math.cos(a),y+r*Math.sin(a));
+                }
+                ctx.fill();
+            }
+            label('Christmas of SHAring 2026',540,40,30,gold,700,'center');
+            label(dateText,540,111,50,'#fff',700,'center',820);
+            label(t('hospital') + '  ·  ' + t('dailyTitle'),540,186,26,gold,500,'center',850);
+            [[booked.length,t('dailyBooked')],[capacity-booked.length,t('dailyFree')],[groups.size,t('dailyGroups')]].forEach(([value,title],i)=>{
+                const x=200+i*340;
+                if (i) bar(x-170,260,2,66,'#dfd7c7');
+                label(String(value),x,277,38,green,700,'center');
+                label(title,x,318,23,muted,500,'center',310);
+            });
+            let y=356;
+            blocks.forEach(block => {
+                bar(38,y,1004,70,green);
+                label(block.title,64,y+36,29,'#fff',700,'left',604);
+                label(block.count,730,y+36,24,gold,600,'center',126);
+                label(t('dailyPeople'),934,y+36,22,'#fff',500,'center',174);
+                y+=70;
+                if (!block.items.length) {
+                    label(t('todayShowEmpty'),540,y+38,25,muted,500,'center');y+=76;
+                }
+                block.items.forEach((r,i) => {
+                    bar(38,y,1004,r.h,i%2 ? '#f0f5ee' : '#ffffff');
+                    label(r.time,61,y+r.h/2,25,green,700,'left',192);
+                    r.lines.forEach((line,k)=>label(line,277,y+33+k*38,27,r.free?muted:ink,600,'left',585));
+                    label(r.people,934,y+r.h/2,26,ink,600,'center',148);
+                    y+=r.h;
+                });
+                y+=26;
+            });
+            const stamp = new Intl.DateTimeFormat(locale,{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short',calendar:'gregory'}).format(new Date());
+            label((live?t('exported'):t('todayShowStale'))+'  ·  '+stamp+'  (UTC+7)',540,y+25,21,green,600,'center');
+            label(t('todayShowNote'),540,y+69,20,muted,400,'center');
+            return canvas;
+        }
+
+        async function downloadDaily(report,kind) {
+            const poster = dailyPoster(report);
+            const basename = 'Christmas_SHAring_2026-12-' + report.day;
+            if (kind === 'png') {
+                const blob = await new Promise(resolve => poster.toBlob(resolve,'image/png'));
+                if (!blob) throw new Error('PNG unavailable');
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = basename + '.png';
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(()=>URL.revokeObjectURL(url),60000);
+            } else {
+                // Fit long programmes onto one A4 sheet without slicing a row across pages.
+                const sheet = document.createElement('canvas');
+                sheet.width=2160; sheet.height=3048;
+                const ctx=sheet.getContext('2d');
+                ctx.fillStyle='white';ctx.fillRect(0,0,sheet.width,sheet.height);
+                const scale = Math.min(sheet.width/poster.width,sheet.height/poster.height);
+                const w=poster.width*scale, h=poster.height*scale;
+                ctx.drawImage(poster,(sheet.width-w)/2,0,w,h);
+                await html2pdf().set({filename:basename+'.pdf',margin:0,image:{type:'jpeg',quality:0.97},
+                    jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}}).from(sheet,'canvas').save();
+            }
+        }
+
+        function initDailySchedule() {
+            const el = id => document.getElementById('ds-' + id);
+            const days = DATES_LIST.map(key => {
+                const day = parseInt(key, 10);
+                return {key, day, hash:'#day-' + day, date:new Date(Date.UTC(2026,11,day))};
+            });
+            const zones = ['indoor','outdoor'];
+            const capacity = zones.reduce((n,z) => n + getTimeSlotsForZone(z).length, 0);
+            const links = days.map(d => {
+                const link = document.createElement('a');
+                link.href = d.hash;
+                el('days').append(link);
+                return link;
+            });
+
+            let report = null, busy = false, noticeTimer;
+            function notice(msg) {
+                clearTimeout(noticeTimer);
+                el('notice').textContent=msg;
+                noticeTimer=setTimeout(()=>{el('notice').textContent='';},5000);
+            }
+            for (const kind of ['png','pdf']) {
+                el(kind).onclick = async () => {
+                    if (busy || !report) return;
+                    busy=true;
+                    el('png').disabled=el('pdf').disabled=true;
+                    try {
+                        notice(t('makingFile'));
+                        await downloadDaily(report, kind);
+                        notice('');
+                    } catch (err) {
+                        console.error('Schedule export failed',err);
+                        notice(t('exportError'));
+                    } finally {
+                        busy=false;
+                        el('png').disabled=el('pdf').disabled=!showSnapshotReady;
+                    }
+                };
+            }
+            el('copy').hidden = !/^https?:$/.test(location.protocol);
+            el('copy').onclick = async () => {
+                const url = new URL(location.pathname, location.origin);
+                url.searchParams.set('view','daily');
+                url.hash = el('days').querySelector('[aria-current]').hash;
+                try {
+                    await navigator.clipboard.writeText(url.href);
+                    notice(t('copied'));
+                } catch {
+                    window.prompt(t('copyDay'),url.href);
+                }
+            };
+
+            function render() {
+                const now = new Date();
+                const clock = bangkokShowClock(now);
+                const today = days.find(d => d.key === clock.key);
+                const selected = days.find(d => d.hash === location.hash) || today ||
+                    (now < days[0].date ? days[0] : days[days.length-1]);
+                const locale = {th:'th-TH', en:'en-GB', zh:'zh-CN'}[currentLang];
+                const format = options => new Intl.DateTimeFormat(locale,{
+                    timeZone:'Asia/Bangkok', calendar:'gregory', ...options
+                });
+                const full = format({weekday:'long',day:'numeric',month:'long',year:'numeric'});
+                const short = format({weekday:'short'});
+                el('date').textContent = full.format(selected.date);
+                document.title = t('dailyTitle') + ' · ' + el('date').textContent + ' | Christmas of SHAring 2026';
+                const live = showSnapshotReady && showConnected === true && !showReadError;
+                const status = showSnapshotReady ? (live ? 'todayShowLive' : 'todayShowStale') :
+                    (showReadError ? 'dailyError' : showConnected === false ? 'todayShowOffline' : 'todayShowLoading');
+                el('status').textContent = t(status);
+                el('status').classList.toggle('live',live);
+                el('retry').hidden = !showReadError && showConnected !== false;
+                el('print').disabled = !showSnapshotReady;
+
+                const data = getBookings();
+                // Times on other days are compared with the day in Bangkok, not the device time zone.
+                const minute = selected === today ? clock.minute : selected.date < now ? Infinity : -1;
+                const breakdown = days.map((d,i) => {
+                    const venues = collectTodayPerformances(d.key,minute,data);
+                    const booked = venues.flatMap(v => v.rows);
+                    const link = links[i];
+                    const count = showSnapshotReady ? booked.length + ' / ' + capacity : '—';
+                    const label = d === today ? t('dailyToday') : short.format(d.date);
+                    link.innerHTML = '<span>' + escapeHtml(label) + '</span><b>' + d.day + '</b><small>' + count + '</small>';
+                    link.setAttribute('aria-label', full.format(d.date) + ' · ' + t('dailyBooked') + ' ' + count);
+                    link.title = link.getAttribute('aria-label');
+                    if (d === selected) link.setAttribute('aria-current','date');
+                    else link.removeAttribute('aria-current');
+                    return {venues,booked};
+                });
+                const {venues,booked} = breakdown[days.indexOf(selected)];
+                const groups = new Set(booked.map(r => r.group.replace(/\s+/g,' ').toLowerCase()).filter(Boolean));
+                report = showSnapshotReady ? {dateText:full.format(selected.date),day:selected.day,venues,booked,groups,capacity,
+                    includeFree:el('free').checked,live,locale} : null;
+                el('png').disabled = el('pdf').disabled = busy || !report;
+                el('totals').innerHTML = [['dailyBooked',booked.length],['dailyFree',capacity-booked.length],['dailyGroups',groups.size]]
+                    .map(([label,value]) => '<div><b>' + (showSnapshotReady ? value : '—') + '</b><span>' + t(label) + '</span></div>').join('');
+                if (!showSnapshotReady) { el('venues').replaceChildren(); return; }
+
+                el('venues').innerHTML = venues.map(({zone,rows}) => {
+                    const title = zone === 'indoor' ? 'venueIndoorTitle' : 'venueOutdoorTitle';
+                    const slots = getTimeSlotsForZone(zone);
+                    const byIndex = new Map(rows.map(row => [row.idx,row]));
+                    const items = slots.map(([start,end],i) => {
+                        const row = byIndex.get(i);
+                        if (!row && !el('free').checked) return '';
+                        const time = row ? row.time : start.replace('.',':') + ' – ' + end.replace('.',':');
+                        const phase = !row ? '' : t(row.state === 'now' ? 'todayShowNow' : row.state === 'past' ? 'todayShowPast' : 'todayShowNext');
+                        const people = row && Number.isSafeInteger(row.people) && row.people > 0 ?
+                            '<small>' + t('dailyPeople') + ' ' + row.people + (currentLang === 'th' ? ' คน' : '') + '</small>' : '';
+                        const group = row ? escapeHtml(row.group || t('todayShowUnknown')) : t('statusFree');
+                        return '<li class="ds-row ' + (row ? row.state : 'ds-free-row') + '">' +
+                            '<div class="ds-slot"><b>' + time + '</b><small>' + phase + '</small></div>' +
+                            '<div class="ds-group"><strong>' + group + '</strong>' + people + '</div></li>';
+                    }).join('');
+                    return '<section class="ds-venue"><header><div><h3>' + t(title) + '</h3><small>' +
+                        slots[0][0].replace('.',':') + ' – ' + slots[slots.length-1][1].replace('.',':') +
+                        '</small></div><b>' + rows.length + ' / ' + slots.length + '</b></header>' +
+                        (items ? '<ul>' + items + '</ul>' : '<p class="ds-empty">' + t('todayShowEmpty') + '</p>') + '</section>';
+                }).join('');
+            }
+
+            function translate() {
+                document.documentElement.lang = currentLang;
+                el('lang').value = currentLang;
+                document.querySelectorAll('[data-ds]').forEach(node => node.textContent = t(node.dataset.ds));
+                el('days').setAttribute('aria-label', t('dayPicker'));
+                render();
+            }
+            el('lang').onchange = () => { currentLang = el('lang').value; translate(); };
+            el('free').onchange = render;
+            window.addEventListener('hashchange', render);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+            setInterval(() => { if (!document.hidden) render(); }, 30000);
+            translate();
+            initDatabaseConnection(render);
+        }
+
         window.onload = () => {
+            if (dailyMode) return initDailySchedule();
+            document.getElementById('google-sheet-open-link').href = GOOGLE_SHEET_VIEW_URL;
+            if(googleScriptWebAppUrl) document.getElementById('gsheet-webapp-url').value = googleScriptWebAppUrl;
             initLineBrowserBlocker();
             initSnowfall();
             initDatabaseConnection();
