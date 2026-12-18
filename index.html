@@ -161,14 +161,14 @@
         .ds-heading {flex-wrap:wrap;margin:16px 0 12px}
         #daily-summary h2 {font-size:clamp(20px,2.4vw,26px);font-weight:700}
         .ds-heading label {font-size:14px;cursor:pointer;gap:7px}
-        #ds-free {width:17px;height:17px;accent-color:var(--th-accent);margin:0}
-        #ds-totals {display:grid;grid-template-columns:repeat(3,1fr);border-radius:16px;background:var(--th-panel);border:1px solid var(--th-border);padding:13px 0}
+        #ds-totals {display:grid;grid-template-columns:repeat(2,1fr);border-radius:16px;background:var(--th-panel);border:1px solid var(--th-border);padding:13px 0}
         #ds-totals div {display:flex;align-items:center;justify-content:center;gap:12px}
         #ds-totals div+div {border-left:1px solid var(--th-border)}
         #ds-totals b {font-size:26px;color:var(--gold);line-height:1.3}
         .ds-sync {justify-content:flex-start;color:var(--th-muted);font-size:13px;margin:13px 2px}
         #ds-status:before {content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gold);margin-right:8px}
         #ds-status.live:before {background:var(--green)}
+        #ds-venues > :only-child {grid-column:1/-1}
         #ds-venues {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
         .ds-venue {background:var(--th-panel);border:1px solid var(--th-border);border-radius:18px;overflow:hidden}
         .ds-venue header {padding:17px 20px;background:var(--th-accent-light)}
@@ -181,7 +181,7 @@
         .ds-row small {display:block;margin-top:2px}
         .ds-group {flex:1;min-width:0;overflow-wrap:anywhere}
         .ds-row.now {background:var(--th-success-bg);box-shadow:inset 4px 0 var(--green)}
-        .ds-row.now .ds-slot small,.ds-free-row .ds-group {color:var(--green)}
+        .ds-row.now .ds-slot small {color:var(--green)}
         #daily-summary .ds-empty {text-align:center;padding:30px 12px}
         #daily-summary footer {margin-top:20px;text-align:center}
         @media (max-width:850px) {
@@ -196,7 +196,6 @@
             .ds-art {right:-116px;opacity:.27}
             #ds-days {grid-template-columns:repeat(8,minmax(0,1fr));gap:7px;margin:12px 0 20px}
             #ds-days a {grid-column:span 2;padding:7px 1px;grid-template-columns:auto auto;justify-content:center;column-gap:4px;font-size:12px}
-            #ds-days a:nth-child(5) {grid-column:2 / span 2}
             #ds-days b {font-size:21px}
             #ds-days small {grid-column:span 2;font-size:12px}
             .ds-row,.ds-venue header {padding:13px;gap:10px}
@@ -239,6 +238,66 @@
             .ds-tools {display:none}
             #ds-totals div {flex-direction:row;gap:8px}
         }
+
+        /* Shared public programme styling */
+        .ds-sync:has(#ds-status:empty):has(#ds-retry[hidden]) {display:none}
+        #today-show-status:empty {display:none}
+        #today-show-completion[hidden],#ds-completion[hidden] {display:none!important}
+        .show-venue-grid,#ds-venues {display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
+        .show-venue {border:1px solid var(--th-border);border-radius:20px;overflow:hidden;background:var(--th-panel);box-shadow:0 8px 24px #00000013}
+        .show-venue header {display:flex;gap:12px;align-items:center;justify-content:space-between;padding:15px 20px;background:var(--th-accent-light);border-bottom:1px solid var(--th-border)}
+        .show-venue header h3 {color:var(--th-accent);font-size:17px;font-weight:700;line-height:1.5;min-width:0;overflow-wrap:anywhere}
+        .show-venue-count {font-size:13px;color:var(--th-text);white-space:nowrap}
+        .show-venue ul {list-style:none;margin:0;padding:0}
+        .show-row {display:grid;grid-template-columns:minmax(114px,145px) minmax(0,1fr) auto;align-items:center;gap:16px;padding:17px 20px;border-top:1px solid var(--th-border)}
+        .show-row:first-child {border-top:0}
+        .show-row.now {background:var(--th-success-bg);box-shadow:inset 4px 0 var(--th-success)}
+        .show-time {font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--th-accent)}
+        .show-group {min-width:0;overflow-wrap:anywhere;color:var(--th-text);font-weight:600;font-size:15px;line-height:1.6}
+        .show-group small {display:block;font-size:12px;font-weight:400;color:var(--th-muted);margin-top:3px}
+        .show-badge {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:5px 10px;border-radius:999px;font-size:12px;font-weight:600;color:#78530a;background:#ffedc6;border:1px solid #e8c574}
+        .show-badge::before {content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+        .show-badge.now {color:#095737;background:#d5f9e4;border-color:#86d4a5}
+        .show-badge.now::before {animation:showPulse 1.6s ease infinite}
+        .show-badge.past {color:#46576a;background:#e8edf2;border-color:#cdd6df}
+        @keyframes showPulse {50% {opacity:.35;box-shadow:0 0 0 4px currentColor}}
+        @media(prefers-reduced-motion:reduce){.show-badge.now::before {animation:none}}
+        .show-completion {margin:0 0 18px;display:grid;gap:12px}
+        .show-thanks {position:relative;overflow:hidden;text-align:center;border:1px solid #e7c87988;border-radius:22px;padding:27px 20px;background:radial-gradient(ellipse at 90% 0%,#2b765c 0%,transparent 55%),linear-gradient(130deg,#082e28,#174c3e);color:#fff8e7;box-shadow:0 8px 26px #0002}
+        .show-thanks .show-check {display:grid;place-items:center;width:48px;height:48px;margin:0 auto 13px;border:1px solid #f3d28a;border-radius:50%;color:#ffdc8c;font-size:25px;font-weight:700;background:#ffdf8c14}
+        .show-thanks h3,#daily-summary .show-thanks h3 {color:#ffdc8c;font-size:clamp(21px,4vw,28px);margin:0 0 8px;font-weight:700}
+        .show-thanks p {max-width:660px;margin:0 auto!important;font-size:14px;line-height:1.8;color:#fff8e7}
+        .show-next-card {border:1px solid var(--th-border);border-radius:20px;padding:18px;background:var(--th-panel)}
+        .show-next-heading {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+        .show-next-heading h3 {color:var(--th-accent);font-size:18px;font-weight:700}
+        .show-next-date,.show-next-note {color:var(--th-muted);font-size:13px;line-height:1.6}
+        .show-next-note {margin-bottom:12px!important}
+        .show-next-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+        .show-next-actions :is(a,button) {display:inline-flex;align-items:center;justify-content:center;text-decoration:none;border:1px solid var(--th-border);border-radius:11px;padding:9px 13px;background:var(--th-accent-light);color:var(--th-text);font-size:13px;font-weight:600;cursor:pointer}
+        .show-next-actions button {background:var(--th-grad-btn);color:#261c08!important}
+        .show-next-actions button:disabled {opacity:.6}
+        .show-next-actions :is(a,button):hover {border-color:var(--th-accent)}
+        .show-next-card .show-venue {box-shadow:none;border-radius:14px}
+        .show-next-card .show-venue header {padding:11px 14px}
+        .show-next-card .show-row {padding:11px 14px}
+        .show-empty {padding:18px;text-align:center;color:var(--th-muted);border:1px solid var(--th-border);border-radius:14px}
+        #daily-summary #ds-days {grid-template-columns:repeat(auto-fit,minmax(78px,1fr));margin:18px 0 24px}
+        #daily-summary #ds-days a {grid-column:auto}
+        @media(max-width:620px) {
+          .show-row {grid-template-columns:1fr auto;gap:5px 12px;padding:13px 14px}
+          .show-time {grid-column:1;grid-row:1;font-size:13px}
+          .show-badge {grid-column:2;grid-row:1;font-size:11px;padding:4px 8px}
+          .show-group {grid-column:1/-1;grid-row:2;font-size:14px}
+          .show-next-card {padding:13px}
+          .show-venue header {padding:13px 14px}
+          #daily-summary #ds-days {grid-template-columns:repeat(auto-fit,minmax(63px,1fr))}
+        }
+        @media print {
+          .show-next-actions {display:none!important}
+          .show-row,.show-thanks {break-inside:avoid}
+          .show-venue header {break-after:avoid}
+        }
+
         #welcome-venue-modal > div {max-height:calc(100vh - 2rem);max-height:calc(100dvh - 2rem);overflow-y:auto;overscroll-behavior:contain}
         @media (max-width:650px) {
             .ds-mast strong {max-width:14ch}
@@ -283,7 +342,6 @@
         <nav id="ds-days"></nav>
         <div class="ds-heading">
             <h2 id="ds-date" aria-live="polite"></h2>
-            <label><input type="checkbox" id="ds-free"><span data-ds="showFree"></span></label>
         </div>
         <div id="ds-totals"></div>
         <div class="ds-sync">
@@ -296,6 +354,7 @@
             <button type="button" id="ds-copy" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2"/></svg><span data-ds="copyDay"></span></button>
             <span id="ds-notice" role="status"></span>
         </div>
+        <div id="ds-completion" class="show-completion" hidden></div>
         <div id="ds-venues"></div>
         <footer data-ds="todayShowNote"></footer>
     </main>
@@ -350,10 +409,10 @@
             <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight text-th-text drop-shadow-sm mb-2">🎄 Christmas of <span class="text-th-danger">SHA</span>ring 2026 🎁</h1>
             <p class="text-th-muted text-sm sm:text-base max-w-2xl mx-auto font-medium">
                 <span data-i18n="headerSubtitle">ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน</span>
-                <span class="block text-xs sm:text-sm mt-1 text-th-accent font-bold" data-i18n="headerDateRange">📅 จัดแสดงวันที่ 18 และ 20–25 ธันวาคม 2026</span>
+                <span class="block text-xs sm:text-sm mt-1 text-th-accent font-bold" data-i18n="headerDateRange">📅 จัดแสดงวันที่ ธันวาคม 2026</span>
             </p>
             <div class="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-                <a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">สรุปการแสดงรายวัน</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a>
+                <a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">ตารางการแสดง</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a>
                 <button type="button" onclick="openScheduleModal()" class="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-th-input hover:bg-th-accent-light border border-th-border text-sm text-th-text font-bold transition shadow-md"><i class="fa-solid fa-calendar-days text-th-accent"></i> <span data-i18n="checkScheduleBtn">ตรวจสอบตารางคิว / แก้ไขข้อมูลการจอง</span></button>
                 <button type="button" onclick="openWelcomeVenueModal(true)" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-th-card hover:bg-th-accent-light border border-th-border text-xs sm:text-sm text-th-text font-bold transition shadow-md"><i class="fa-solid fa-location-dot text-th-accent"></i> <span data-i18n="viewVenueBtn">ดูสถานที่ & รอบเวลา</span></button>
             </div>
@@ -370,7 +429,8 @@
                 <span id="today-show-count" class="rounded-full px-3 py-1.5 bg-th-accent-light border border-th-border text-sm font-bold text-th-accent"></span>
             </div>
             <p id="today-show-status" class="text-xs text-th-muted mb-3" aria-live="polite"></p>
-            <div id="today-show-lists" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            <div id="today-show-completion" class="show-completion" hidden></div>
+            <div id="today-show-lists" class="show-venue-grid"></div>
             <p data-i18n="todayShowNote" class="text-xs text-th-muted mt-4">แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง</p>
         </section>
 
@@ -628,7 +688,7 @@
                     </div>
                 </div>
 
-                <div class="flex justify-center"><a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">สรุปการแสดงรายวัน</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a></div>
+                <div class="flex justify-center"><a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">ตารางการแสดง</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a></div>
                 <!-- หมายเหตุเพิ่มเติม -->
                 <div class="p-3.5 rounded-xl bg-th-accent-light border border-th-border text-xs text-th-text leading-relaxed flex items-start gap-2.5">
                     <i class="fa-solid fa-circle-info text-th-accent mt-0.5 shrink-0"></i>
@@ -742,7 +802,7 @@
                     </div>
                     <div class="flex flex-wrap gap-2 justify-between bg-th-accent-light p-3 rounded-xl border items-center">
                         <span class="font-bold">ตารางคิวทั้งหมด (แยกตามวัน)</span>
-                        <a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">สรุปการแสดงรายวัน</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a>
+                        <a href="?view=daily" target="_blank" rel="noopener noreferrer" class="ds-link"><span data-i18n="dailyTitle">ตารางการแสดง</span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 3h6v6M17 3l-9 9M7 4H3v13h13v-4"/></svg></a>
                         <div class="flex gap-2"><button onclick="exportToPDF()" class="px-4 py-2 bg-th-success text-pine-950 rounded-lg text-xs font-bold"><i class="fa-solid fa-file-pdf"></i> Export PDF</button><button onclick="handleResetBookings()" class="px-4 py-2 bg-th-danger text-white rounded-lg text-xs font-bold"><i class="fa-solid fa-trash-can"></i> ล้างข้อมูลทั้งหมด</button></div>
                     </div>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -793,8 +853,8 @@
     <script>
         const I18N = {
             th: {
-                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'วันนี้มีวงไหนมาแสดงบ้าง?', todayShowNote: 'แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง', todayShowLoading: 'กำลังโหลดตารางการแสดง...', todayShowOffline: 'ยังเชื่อมต่อไม่ได้ · กำลังรอข้อมูลล่าสุด', todayShowStale: 'ออฟไลน์ · แสดงข้อมูลล่าสุดที่ได้รับ (อาจยังไม่อัปเดต)', todayShowLive: 'อัปเดตตามข้อมูลการจอง', todayShowEmpty: 'ยังไม่มีวงที่จองรอบในสถานที่นี้', todayShowCount: 'รอบที่จอง', todayShowNow: 'ถึงเวลาตามกำหนด', todayShowPast: 'ผ่านช่วงเวลาแล้ว', todayShowNext: 'กำลังจะมาถึง', todayShowUnknown: 'ไม่ระบุชื่อหน่วยงาน',
-                adminBtn: 'ผู้ดูแลระบบ', headerSubtitle: 'ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน', headerDateRange: '📅 จัดแสดงวันที่ 18 และ 20–25 ธันวาคม 2026',
+                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'วันนี้มีวงไหนมาแสดงบ้าง?', todayShowNote: 'แสดงตามตารางการจอง ไม่ใช่การยืนยันว่าการแสดงเริ่มหรือจบจริง', todayShowLoading: 'กำลังโหลดตารางการแสดง...', todayShowOffline: 'ยังเชื่อมต่อไม่ได้ · กำลังรอข้อมูลล่าสุด', todayShowStale: 'ออฟไลน์ · แสดงข้อมูลล่าสุดที่ได้รับ (อาจยังไม่อัปเดต)', todayShowLive: 'อัปเดตตามข้อมูลการจอง', todayShowEmpty: 'ยังไม่มีวงที่จองรอบในสถานที่นี้', todayShowCount: 'รอบการแสดง', todayShowNow: 'กำลังแสดง', todayShowPast: 'แสดงเสร็จแล้ว', todayShowNext: 'กำลังจะมาถึง', todayShowUnknown: 'ไม่ระบุชื่อหน่วยงาน',
+                adminBtn: 'ผู้ดูแลระบบ', headerSubtitle: 'ระบบลงทะเบียนจองรอบการแสดงคริสต์มาส โรงพยาบาลกรุงเทพคริสเตียน', headerDateRange: '📅 จัดแสดงวันที่ ธันวาคม 2026',
                 checkScheduleBtn: 'ตรวจสอบตารางคิว / แก้ไขข้อมูลการจอง', viewVenueBtn: 'ดูสถานที่ & รอบเวลา',
                 step1Short: '1. ผู้จอง', step2Short: '2. วัน & เวลา', step3Short: '3. รูปแบบ', step4Short: '4. จำนวนคน', step5Short: '5. ยืนยัน',
                 step1Badge: 'ขั้นตอนที่ 1 จาก 5', step1Title: 'ข้อมูลผู้จอง', labelName: '1. ชื่อ-นามสกุล ผู้จอง', phName: 'เช่น คุณสมชาย ใจดี',
@@ -823,8 +883,8 @@
                 quickTags: ['ร้องเพลงประสานเสียง', 'ดนตรีโฟลคซอง', 'ละครคริสต์มาส', 'เต้นประกอบเพลง (COVER)', 'ดนตรีสากล (Band)'], eqLabels: { mic: '🎤 ไมโครโฟน', chair: '🪑 เก้าอี้', speaker: '🔊 ลำโพง/เปิด Backing Track' }
             },
             en: {
-                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'Who is performing today?', todayShowNote: 'Based on booked time slots, not confirmation that a performance has started or ended.', todayShowLoading: 'Loading performances...', todayShowOffline: 'Not connected · waiting for the latest schedule', todayShowStale: 'Offline · last received schedule (may be out of date)', todayShowLive: 'Updated from booking data', todayShowEmpty: 'No performances booked at this venue yet', todayShowCount: 'booked slots', todayShowNow: 'Scheduled now', todayShowPast: 'Scheduled time passed', todayShowNext: 'Upcoming', todayShowUnknown: 'Organization not specified',
-                adminBtn: 'Admin', headerSubtitle: 'Christmas Show Registration · Bangkok Christian Hospital', headerDateRange: '📅 Show Dates: 18 and 20–25 December 2026',
+                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: 'Who is performing today?', todayShowNote: 'Based on booked time slots, not confirmation that a performance has started or ended.', todayShowLoading: 'Loading performances...', todayShowOffline: 'Not connected · waiting for the latest schedule', todayShowStale: 'Offline · last received schedule (may be out of date)', todayShowLive: 'Updated from booking data', todayShowEmpty: 'No performances booked at this venue yet', todayShowCount: 'booked slots', todayShowNow: 'Performing now', todayShowPast: 'Performance completed', todayShowNext: 'Upcoming', todayShowUnknown: 'Organization not specified',
+                adminBtn: 'Admin', headerSubtitle: 'Christmas Show Registration · Bangkok Christian Hospital', headerDateRange: '📅 Show Dates: December 2026',
                 checkScheduleBtn: 'View Schedule / Edit Booking', viewVenueBtn: 'Venues & Schedule',
                 step1Short: '1. Booker', step2Short: '2. Date & Time', step3Short: '3. Show Info', step4Short: '4. Members', step5Short: '5. Pass',
                 step1Badge: 'Step 1 of 5', step1Title: 'Booker & Church Information', labelName: '1. Full Name', phName: 'e.g. John Doe',
@@ -853,8 +913,8 @@
                 quickTags: ['Christmas Choir', 'Acoustic Folk', 'Christmas Drama', 'Cover Dance', 'Live Band'], eqLabels: { mic: '🎤 Microphone', chair: '🪑 Chairs', speaker: '🔊 Speaker / Backing Track' }
             },
             zh: {
-                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: '今天有哪些演出？', todayShowNote: '根据预约时段显示，不代表实际演出已经开始或结束。', todayShowLoading: '正在加载演出安排…', todayShowOffline: '尚未连接 · 等待最新安排', todayShowStale: '离线 · 显示上次收到的安排（可能已过时）', todayShowLive: '根据预约信息实时更新', todayShowEmpty: '此场地暂无预约演出', todayShowCount: '已预约时段', todayShowNow: '当前预约时段', todayShowPast: '预约时段已过', todayShowNext: '即将演出', todayShowUnknown: '未注明机构',
-                adminBtn: '管理员', headerSubtitle: '圣诞演出预约系统 · 曼谷基督教医院', headerDateRange: '📅 演出日期：2026年12月18日及20日至25日',
+                todayShowBadge: 'CHRISTMAS LIVE SCHEDULE', todayShowTitle: '今天有哪些演出？', todayShowNote: '根据预约时段显示，不代表实际演出已经开始或结束。', todayShowLoading: '正在加载演出安排…', todayShowOffline: '尚未连接 · 等待最新安排', todayShowStale: '离线 · 显示上次收到的安排（可能已过时）', todayShowLive: '根据预约信息实时更新', todayShowEmpty: '此场地暂无预约演出', todayShowCount: '演出场次', todayShowNow: '正在演出', todayShowPast: '演出已结束', todayShowNext: '即将演出', todayShowUnknown: '未注明机构',
+                adminBtn: '管理员', headerSubtitle: '圣诞演出预约系统 · 曼谷基督教医院', headerDateRange: '📅 演出日期：2026年12月',
                 checkScheduleBtn: '查看排期表 / 修改预约信息', viewVenueBtn: '查看场地与时间',
                 step1Short: '1. 预约人', step2Short: '2. 日期时间', step3Short: '3. 演出形式', step4Short: '4. 人数设备', step5Short: '5. 确认卡',
                 step1Badge: '第 1 步（共 5 步）', step1Title: '预约人及教会/机构信息', labelName: '1. 预约人姓名', phName: '例如：张伟',
@@ -1082,10 +1142,7 @@
             finally {clearTimeout(timer);sheetDay.pending=false;render();}
         }
         function sheetStatus() {
-            const stamp = new Intl.DateTimeFormat({th:'th-TH',en:'en-GB',zh:'zh-CN'}[currentLang],{
-                timeZone:'Asia/Bangkok',calendar:'gregory',dateStyle:'short',timeStyle:'short',hourCycle:'h23'
-            }).format(sheetDay.fetched);
-            return (sheetDay.failed?t('sheetBackup'):!sheetDay.updated?t('sheetChecking'):'Google Sheets ·')+' '+stamp;
+            return sheetDay.failed ? t('sheetUnavailable') : !sheetDay.updated ? t('scheduleChecking') : '';
         }
         function sheetVenues(minute) {
             const venues=new Map();
@@ -1128,37 +1185,86 @@
                 })
             }));
         }
+        function scheduleLocale() { return {th:'th-TH',en:'en-GB',zh:'zh-CN'}[currentLang] || 'th-TH'; }
+        function showDateMs(key) { return Date.UTC(2026,11,parseInt(key,10)); }
+        function showDateText(key) {
+            return new Intl.DateTimeFormat(scheduleLocale(),{timeZone:'Asia/Bangkok',calendar:'gregory',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(showDateMs(key));
+        }
+        function scheduleReady(key) { return key === SHEET_DAY ? !!sheetDay.data : showSnapshotReady; }
+        function scheduleLive(key) { return key === SHEET_DAY ? !!sheetDay.updated && !sheetDay.failed : showSnapshotReady && showConnected === true && !showReadError; }
+        function showStatusLabel(state) { return t(state === 'now' ? 'todayShowNow' : state === 'past' ? 'todayShowPast' : 'todayShowNext'); }
+        function publicVenues(key,minute,bookings=getBookings()) {
+            if (!scheduleReady(key)) return [];
+            return collectTodayPerformances(key,minute,bookings).filter(v=>v.rows.length).map(v=>({...v,rows:[...v.rows].sort((a,b)=>a.time.localeCompare(b.time))}));
+        }
+        function programmeMarkup(venues) {
+            return venues.map(({title,rows}) => '<section class="show-venue"><header><h3>'+escapeHtml(title)+'</h3><span class="show-venue-count">'+rows.length+' '+escapeHtml(t('todayShowCount'))+'</span></header><ul>'+
+                rows.map(row=>{
+                    const people = Number.isSafeInteger(row.people) && row.people > 0 ? '<small>'+escapeHtml(t('dailyPeople'))+' '+row.people+(currentLang==='th'?' คน':'')+'</small>' : '';
+                    return '<li class="show-row '+row.state+'"><span class="show-time">'+escapeHtml(row.time)+'</span><div class="show-group">'+escapeHtml(row.group||t('todayShowUnknown'))+people+'</div><span class="show-badge '+row.state+'">'+escapeHtml(showStatusLabel(row.state))+'</span></li>';
+                }).join('')+'</ul></section>').join('');
+        }
+        function makeProgrammeReport(key,venues,complete=false) {
+            const booked=venues.flatMap(v=>v.rows);
+            const groups=new Set(booked.map(r=>r.group.replace(/\s+/g,' ').toLowerCase()).filter(Boolean));
+            return {day:parseInt(key,10),dateText:showDateText(key),venues,booked,groups,live:scheduleLive(key),locale:scheduleLocale(),manual:key===SHEET_DAY,complete};
+        }
+        function dayComplete(key,clock,venues) {
+            const rows=venues.flatMap(v=>v.rows);
+            return key===clock.key && scheduleLive(key) && rows.length>0 && rows.every(r=>r.state==='past');
+        }
+        function nextProgramme(clock,bookings=getBookings()) {
+            const tomorrow=clock.date+86400000;
+            const future=SHOW_DATES.filter(key=>showDateMs(key)>clock.date);
+            for (const key of future) {
+                if (!scheduleLive(key)) return {pending:true,offline:showReadError||showConnected===false};
+                const venues=publicVenues(key,-1,bookings);
+                if (venues.length) return {key,venues,tomorrow:showDateMs(key)===tomorrow};
+            }
+            return {none:true,festivalEnded:!future.length};
+        }
+        function renderCompletion(node,finished,clock,data) {
+            node.hidden=!finished;
+            if (!finished) {node.replaceChildren();return;}
+            const next=nextProgramme(clock,data);
+            let body='';
+            if (next.pending) body='<p class="show-next-note">'+escapeHtml(t(next.offline?'nextOffline':'nextLoading'))+'</p>';
+            else if (next.none) body='<div class="show-next-card"><p class="show-next-note">'+escapeHtml(t(next.festivalEnded?'noMoreShows':'nextNone'))+'</p></div>';
+            else {
+                const link='?view=daily#day-'+parseInt(next.key,10);
+                body='<div class="show-next-card"><div class="show-next-heading"><div><h3>'+escapeHtml(t(next.tomorrow?'tomorrowTitle':'nextDayTitle'))+'</h3><p class="show-next-date">'+escapeHtml(showDateText(next.key))+'</p></div></div>'+
+                    (next.tomorrow?'':'<p class="show-next-note">'+escapeHtml(t('noTomorrow'))+'</p>')+'<div class="show-venue-grid">'+programmeMarkup(next.venues)+'</div><div class="show-next-actions"><a href="'+link+'" target="_blank" rel="noopener noreferrer">'+escapeHtml(t('viewNext'))+'</a><button type="button" data-next-image>'+escapeHtml(t('downloadNext'))+'</button><small data-next-notice role="status"></small></div></div>';
+            }
+            node.innerHTML='<div class="show-thanks"><div class="show-check" aria-hidden="true">✓</div><h3>'+escapeHtml(t('dayFinished'))+'</h3><p>'+escapeHtml(t('finishedThanks'))+'</p></div>'+body;
+            const button=node.querySelector('[data-next-image]');
+            if(button) button.onclick=async()=>{
+                button.disabled=true;
+                const notice=node.querySelector('[data-next-notice]');
+                try { await downloadDaily(makeProgrammeReport(next.key,next.venues),'png'); }
+                catch(e) { if(notice) notice.textContent=t('exportError'); }
+                finally {button.disabled=false;}
+            };
+        }
         function renderTodayPerformances(now = new Date()) {
             const board = document.getElementById('today-show-board');
             if (!board) return;
             const clock = bangkokShowClock(now);
             board.classList.toggle('hidden', !clock.key);
             if (!clock.key) return;
-            const locale = {th:'th-TH',en:'en-GB',zh:'zh-CN'}[currentLang] || 'th-TH';
-            document.getElementById('today-show-date').textContent = new Intl.DateTimeFormat(locale,{
-                timeZone:'Asia/Bangkok',weekday:'long',day:'numeric',month:'long',year:'numeric',calendar:'gregory'
-            }).format(now);
-            const status = document.getElementById('today-show-status');
-            const lists = document.getElementById('today-show-lists');
-            const count = document.getElementById('today-show-count');
-            const manual = clock.key === SHEET_DAY;
+            document.getElementById('today-show-date').textContent=showDateText(clock.key);
+            const status=document.getElementById('today-show-status'),lists=document.getElementById('today-show-lists'),count=document.getElementById('today-show-count');
+            const completion=document.getElementById('today-show-completion');
+            const manual=clock.key===SHEET_DAY;
             if (manual) void refreshSheetDay(()=>renderTodayPerformances());
-            if (!manual && !showSnapshotReady) {
-                status.textContent = t(showReadError || showConnected === false ? 'todayShowOffline' : 'todayShowLoading');
-                count.textContent = '—'; lists.replaceChildren(); return;
+            if (!scheduleReady(clock.key)) {
+                status.textContent=t(showReadError||showConnected===false?'todayShowOffline':'todayShowLoading');
+                count.textContent='—';lists.replaceChildren();renderCompletion(completion,false,clock,{});return;
             }
-            status.textContent = manual ? sheetStatus() : t(showReadError || showConnected !== true ? 'todayShowStale' : 'todayShowLive');
-            const zones = collectTodayPerformances(clock.key,clock.minute,getBookings());
-            count.textContent = zones.reduce((n,z)=>n+z.rows.length,0)+' '+t('todayShowCount');
-            lists.innerHTML = zones.map(({zone,rows,title:venueTitle}) => {
-                const title = (manual ? '' : zone==='indoor' ? '🏥 ' : '🎄 ') + venueTitle;
-                return `<section class="rounded-2xl border border-th-border bg-th-card p-3 sm:p-4"><h3 class="font-bold text-th-accent text-sm mb-3">${escapeHtml(title)}</h3><div class="space-y-2">${rows.length ? rows.map(r => {
-                    const cls = r.state==='now' ? 'bg-th-success-bg border-th-success' : 'bg-th-input border-th-border';
-                    const badge = r.state==='now' ? 'text-th-success' : 'text-th-muted';
-                    const label = t(r.state==='now'?'todayShowNow':r.state==='past'?'todayShowPast':'todayShowNext');
-                    return `<div class="rounded-xl border ${cls} px-3 py-2.5"><div class="flex flex-wrap justify-between gap-1"><span class="font-bold text-th-accent text-sm">${escapeHtml(r.time)}</span><span class="text-[11px] font-bold ${badge}">${escapeHtml(label)}</span></div><p class="font-bold text-th-text text-sm mt-1 break-words">${escapeHtml(r.group || t('todayShowUnknown'))}</p></div>`;
-                }).join('') : `<p class="text-sm text-th-muted py-3">${escapeHtml(t('todayShowEmpty'))}</p>`}</div></section>`;
-            }).join('');
+            status.textContent=manual?sheetStatus():scheduleLive(clock.key)?'':t('todayShowStale');
+            const data=getBookings(),zones=publicVenues(clock.key,clock.minute,data);
+            count.textContent=zones.reduce((n,z)=>n+z.rows.length,0)+' '+t('todayShowCount');
+            renderCompletion(completion,dayComplete(clock.key,clock,zones),clock,data);
+            lists.innerHTML=programmeMarkup(zones)||'<p class="show-empty">'+escapeHtml(t('noShows'))+'</p>';
         }
 
         function createEmptySchedule() { let initial = {}; DATES_LIST.forEach(d => { initial[d] = { indoor: {}, outdoor: {} }; }); return initial; }
@@ -2146,40 +2252,43 @@
         
         // A direct link with ?view=daily works independently of the booking tab.
         const dailyMode = document.documentElement.hasAttribute('data-daily');
+        Object.assign(I18N.th, {"sheetUnavailable": "กำลังใช้ข้อมูลสำรอง อาจมีการเปลี่ยนแปลง", "scheduleChecking": "กำลังตรวจสอบตารางล่าสุด…", "dayFinished": "วันนี้แสดงเสร็จสิ้นแล้ว", "finishedThanks": "ขอบคุณผู้จัดงาน ทีมงาน และผู้แสดงทุกท่านที่ร่วมแบ่งปันความรัก ความสุข และความหวังผ่านเสียงเพลง ขอพระเจ้าอวยพรทุกท่านและหนุนใจให้เราส่งต่อความรักต่อไป", "finishedStat": "แสดงเสร็จแล้ว", "tomorrowTitle": "พบกันพรุ่งนี้", "nextDayTitle": "พบกันในการแสดงครั้งถัดไป", "noTomorrow": "พรุ่งนี้ไม่มีรอบการแสดง", "nextNone": "ยังไม่มีรอบการแสดงถัดไปในตารางล่าสุด", "noMoreShows": "ขอบคุณที่ร่วมเดินทางตลอดเทศกาลคริสต์มาส ขอให้ความรักและสันติสุขอยู่กับทุกท่าน", "nextLoading": "กำลังตรวจสอบตารางการแสดงวันถัดไป…", "nextOffline": "ยังตรวจสอบตารางวันถัดไปไม่ได้ กรุณาลองใหม่เมื่อออนไลน์", "viewNext": "ดูตารางฉบับเต็ม", "downloadNext": "ดาวน์โหลดภาพตาราง", "upcomingTitle": "กำลังจะมาถึง"});
         Object.assign(I18N.th, {
             savePng:'ดาวน์โหลด PNG', savePdf:'ดาวน์โหลด PDF', copyDay:'คัดลอกลิงก์วันที่เลือก', copied:'คัดลอกลิงก์แล้ว',
             makingFile:'กำลังสร้างไฟล์…', exportError:'ดาวน์โหลดไม่ได้ ลองอีกครั้งหรือกดพิมพ์เพื่อบันทึกเป็น PDF', exported:'สร้างไฟล์เมื่อ',
-            dailyTitle:'สรุปการแสดงรายวัน', hospital:'โรงพยาบาลกรุงเทพคริสเตียน',
+            dailyTitle:'ตารางการแสดง', hospital:'โรงพยาบาลกรุงเทพคริสเตียน',
             sheetChecking:'กำลังตรวจสอบชีต · ข้อมูลสำรอง ณ', sheetBackup:'เชื่อมต่อชีตไม่ได้ · ข้อมูลสำรอง ณ', sheetLink:'ดูตารางวันที่ 18 ธ.ค. 2026',
-            range:'18 และ 20–25 ธันวาคม 2026 · เวลาประเทศไทย', print:'พิมพ์', retry:'ลองอีกครั้ง',
-            showFree:'แสดงรอบว่างด้วย', dayPicker:'เลือกวันแสดง', dailyBooked:'รอบที่จอง',
-            dailyFree:'รอบว่าง', dailyGroups:'หน่วยงานไม่ซ้ำ', dailyToday:'วันนี้',
+            range:'ธันวาคม 2026 · เวลาประเทศไทย', print:'พิมพ์', retry:'ลองอีกครั้ง',
+            dayPicker:'เลือกวันแสดง', dailyBooked:'รอบการแสดง',
+            noShows:'ยังไม่มีรอบการแสดง', dailyGroups:'หน่วยงานไม่ซ้ำ', dailyToday:'วันนี้',
             dailyError:'โหลดตารางไม่ได้ กรุณาตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง', dailyPeople:'ผู้แสดง'
         });
+        Object.assign(I18N.en, {"sheetUnavailable": "Showing a saved schedule; details may have changed.", "scheduleChecking": "Checking the latest schedule…", "dayFinished": "Today’s performances are complete", "finishedThanks": "Thank you to our organisers, team and performers for sharing love, joy and hope through music. May God bless and encourage us all to keep sharing His love.", "finishedStat": "Completed", "tomorrowTitle": "See you tomorrow", "nextDayTitle": "See you at the next performance day", "noTomorrow": "No performances scheduled tomorrow.", "nextNone": "No further performances are booked in the latest schedule.", "noMoreShows": "Thank you for joining us this Christmas. May love and peace be with you all.", "nextLoading": "Checking the next day’s programme…", "nextOffline": "The next programme could not be verified. Please try again when online.", "viewNext": "View full schedule", "downloadNext": "Download schedule image", "upcomingTitle": "Upcoming"});
         Object.assign(I18N.en, {
             savePng:'Download PNG', savePdf:'Download PDF', copyDay:'Copy link for this date', copied:'Link copied',
             makingFile:'Preparing file…', exportError:'Download failed. Retry or print to PDF.', exported:'Exported',
-            dailyTitle:'Daily performances', hospital:'Bangkok Christian Hospital',
+            dailyTitle:'Performance schedule', hospital:'Bangkok Christian Hospital',
             sheetChecking:'Checking sheet · Saved schedule as of', sheetBackup:'Sheet unavailable · Saved schedule as of', sheetLink:'View schedule for 18 Dec 2026',
-            range:'18 and 20–25 December 2026 · Bangkok time', print:'Print', retry:'Retry',
-            showFree:'Include available slots', dayPicker:'Select a date', dailyBooked:'Booked slots',
-            dailyFree:'Available slots', dailyGroups:'Unique groups', dailyToday:'Today',
+            range:'December 2026 · Bangkok time', print:'Print', retry:'Retry',
+            dayPicker:'Select a date', dailyBooked:'Performances',
+            noShows:'No performances scheduled', dailyGroups:'Unique groups', dailyToday:'Today',
             dailyError:'Unable to load the schedule. Check your connection and try again.', dailyPeople:'Performers'
         });
+        Object.assign(I18N.zh, {"sheetUnavailable": "正在显示备用安排，详情可能有变。", "scheduleChecking": "正在核对最新演出安排…", "dayFinished": "今日演出已圆满结束", "finishedThanks": "感谢主办方、工作人员和演出者通过音乐传递爱、喜乐与希望。愿上帝赐福大家，鼓励我们继续分享爱。", "finishedStat": "已结束", "tomorrowTitle": "明天见", "nextDayTitle": "下次演出见", "noTomorrow": "明天没有安排演出。", "nextNone": "最新安排中暂无后续演出。", "noMoreShows": "感谢大家共度圣诞节，愿爱与平安常伴左右。", "nextLoading": "正在核对下一场演出安排…", "nextOffline": "暂时无法核对下一场安排，请联网后重试。", "viewNext": "查看完整安排", "downloadNext": "下载演出图片", "upcomingTitle": "即将演出"});
         Object.assign(I18N.zh, {
             savePng:'下载 PNG', savePdf:'下载 PDF', copyDay:'复制当天链接', copied:'链接已复制',
             makingFile:'生成文件中…', exportError:'下载失败，请重试或打印为 PDF。', exported:'生成时间',
-            dailyTitle:'每日演出安排', hospital:'曼谷基督教医院',
+            dailyTitle:'演出时间表', hospital:'曼谷基督教医院',
             sheetChecking:'正在更新 · 备份时间', sheetBackup:'无法连接表格 · 备份时间', sheetLink:'查看2026年12月18日演出安排',
-            range:'2026年12月18日及20日至25日 · 曼谷时间', print:'打印', retry:'重试',
-            showFree:'显示空闲时段', dayPicker:'选择日期', dailyBooked:'已预约时段',
-            dailyFree:'空闲时段', dailyGroups:'不同团体', dailyToday:'今天',
+            range:'2026年12月 · 曼谷时间', print:'打印', retry:'重试',
+            dayPicker:'选择日期', dailyBooked:'演出场次',
+            noShows:'暂无演出', dailyGroups:'不同团体', dailyToday:'今天',
             dailyError:'无法加载演出安排，请检查网络连接后重试。', dailyPeople:'演出人数'
         });
 
         // Paint only the public programme. Never export the booking forms or private fields.
         function dailyPoster(report) {
-            const {dateText, venues, booked, groups, capacity, includeFree, live, locale} = report;
+            const {dateText, venues, booked, groups, live, locale} = report;
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
             const width = 1080, scale = 2;
@@ -2200,21 +2309,20 @@
                 return lines;
             }
             font(27,600);
-            const showPeople = !report.source;
+            const showPeople = !report.manual;
             const groupWidth = showPeople ? 585 : 736;
-            const blocks = venues.map(({title,slots,rows}) => {
-                const items = slots.flatMap(([start,end],idx) => {
-                    const row = rows.find(r => r.idx === idx);
-                    if (!row && !includeFree) return [];
-                    const lines = wrap(row ? row.group || t('todayShowUnknown') : t('statusFree'),groupWidth);
-                    const people = row && Number.isSafeInteger(row.people) && row.people > 0 ? String(row.people) : '—';
-                    return [{time:start.replace('.',':') + ' – ' + end.replace('.',':'), free:!row,
-                        lines,people,h:28+lines.length*38}];
+            const blocks = venues.map(({title,rows}) => {
+                const items = rows.map(row => {
+                    const lines = wrap(row.group || t('todayShowUnknown'),groupWidth);
+                    const people = Number.isSafeInteger(row.people) && row.people > 0 ? String(row.people) : '—';
+                    return {time:row.time,state:row.state,lines,people,h:Math.max(86,30+lines.length*38)};
                 });
-                return {title,
-                    count:rows.length + ' / ' + slots.length, items, h:96+(items.length ? items.reduce((n,r)=>n+r.h,0) : 76)};
+                return {title,count:String(rows.length),items,h:96+items.reduce((n,r)=>n+r.h,0)};
             });
-            const height = 356 + blocks.reduce((n,v)=>n+v.h,0) + 116;
+            font(25,500);
+            const thanksLines=report.complete?wrap(t('finishedThanks'),940):[];
+            const thanksHeight=report.complete?100+thanksLines.length*36:0;
+            const height = 356 + thanksHeight + blocks.reduce((n,v)=>n+v.h,0) + 116;
             canvas.width = width*scale; canvas.height = height*scale;
             ctx.scale(scale,scale);
             function bar(x,y,w,h,color) {ctx.fillStyle=color;ctx.fillRect(x,y,w,h);}
@@ -2236,33 +2344,36 @@
             label('Christmas of SHAring 2026',540,40,30,gold,700,'center');
             label(dateText,540,111,50,'#fff',700,'center',820);
             label(t('hospital') + '  ·  ' + t('dailyTitle'),540,186,26,gold,500,'center',850);
-            [[booked.length,t('dailyBooked')],[capacity-booked.length,t('dailyFree')],[groups.size,t('dailyGroups')]].forEach(([value,title],i)=>{
-                const x=200+i*340;
-                if (i) bar(x-170,260,2,66,'#dfd7c7');
+            [[booked.length,t('dailyBooked')],[groups.size,t('dailyGroups')]].forEach(([value,title],i)=>{
+                const x=290+i*500;
+                if (i) bar(x-250,260,2,66,'#dfd7c7');
                 label(String(value),x,277,38,green,700,'center');
                 label(title,x,318,23,muted,500,'center',310);
             });
             let y=356;
+            if(report.complete){
+                bar(38,y,1004,thanksHeight-15,'#e3f0e8');
+                label(t('dayFinished'),540,y+32,35,green,700,'center');
+                thanksLines.forEach((line,i)=>label(line,540,y+75+36*i,25,ink,500,'center'));
+                y+=thanksHeight;
+            }
             blocks.forEach(block => {
                 bar(38,y,1004,70,green);
                 label(block.title,64,y+36,29,'#fff',700,'left',604);
                 label(block.count,showPeople?730:935,y+36,24,gold,600,'center',126);
                 if (showPeople) label(t('dailyPeople'),934,y+36,22,'#fff',500,'center',174);
                 y+=70;
-                if (!block.items.length) {
-                    label(t('todayShowEmpty'),540,y+38,25,muted,500,'center');y+=76;
-                }
                 block.items.forEach((r,i) => {
                     bar(38,y,1004,r.h,i%2 ? '#f0f5ee' : '#ffffff');
-                    label(r.time,61,y+r.h/2,25,green,700,'left',192);
-                    r.lines.forEach((line,k)=>label(line,277,y+33+k*38,27,r.free?muted:ink,600,'left',groupWidth));
+                    label(r.time,61,y+r.h/2-15,25,green,700,'left',192);
+                    label(showStatusLabel(r.state),61,y+r.h/2+20,21,r.state==='now'?green:r.state==='past'?muted:'#8a5b14',600,'left',192);
+                    r.lines.forEach((line,k)=>label(line,277,y+33+k*38,27,ink,600,'left',groupWidth));
                     if (showPeople) label(r.people,934,y+r.h/2,26,ink,600,'center',148);
                     y+=r.h;
                 });
                 y+=26;
             });
-            const stamp = new Intl.DateTimeFormat(locale,{timeZone:'Asia/Bangkok',dateStyle:'short',timeStyle:'short',calendar:'gregory'}).format(new Date());
-            label((report.source || ((live?t('exported'):t('todayShowStale'))+'  ·  '+stamp))+'  (UTC+7)',540,y+25,21,green,600,'center');
+            if(!live) label(t('todayShowStale'),540,y+25,21,green,600,'center');
             label(t('todayShowNote'),540,y+69,20,muted,400,'center');
             return canvas;
         }
@@ -2299,7 +2410,7 @@
                 const day = parseInt(key, 10);
                 return {key, day, hash:'#day-' + day, date:new Date(Date.UTC(2026,11,day))};
             });
-            const ready = d => d.key===SHEET_DAY ? !!sheetDay.data : showSnapshotReady;
+            const ready = d => scheduleReady(d.key);
             const links = days.map(d => {
                 const link = document.createElement('a');
                 link.href = d.hash;
@@ -2348,72 +2459,63 @@
                 const now = new Date();
                 const clock = bangkokShowClock(now);
                 const today = days.find(d => d.key === clock.key);
-                const selected = days.find(d => d.hash === location.hash) || today ||
-                    days.find(d=>d.date.getTime() >= clock.date) || days[days.length-1];
-                const manual = selected.key===SHEET_DAY;
-                const available = ready(selected);
+                const data = getBookings();
+                const shows = days.flatMap((d,i) => {
+                    const minute = d === today ? clock.minute : d.date.getTime() < clock.date ? Infinity : -1;
+                    const venues = publicVenues(d.key,minute,data);
+                    const booked = venues.flatMap(v=>v.rows);
+                    links[i].hidden = !booked.length;
+                    links[i].removeAttribute('aria-current');
+                    return booked.length ? [{d,i,venues,booked}] : [];
+                });
+                const chosen = shows.find(x=>x.d.hash===location.hash) || shows.find(x=>x.d===today) ||
+                    shows.find(x=>x.d.date.getTime()>=clock.date) || shows[shows.length-1];
+                const selected = chosen?.d;
+                const manual = selected?.key===SHEET_DAY;
+                const available = !!chosen;
+                el('days').hidden = el('totals').hidden = !available;
+                el('copy').disabled = !available;
                 const locale = {th:'th-TH', en:'en-GB', zh:'zh-CN'}[currentLang];
                 const format = options => new Intl.DateTimeFormat(locale,{
                     timeZone:'Asia/Bangkok', calendar:'gregory', ...options
                 });
                 const full = format({weekday:'long',day:'numeric',month:'long',year:'numeric'});
                 const short = format({weekday:'short'});
-                el('date').textContent = full.format(selected.date);
+                el('date').textContent = available ? full.format(selected.date) : '';
                 document.title = t('dailyTitle') + ' · ' + el('date').textContent + ' | Christmas of SHAring 2026';
-                const live = manual ? !!sheetDay.updated && !sheetDay.failed : showSnapshotReady && showConnected === true && !showReadError;
+                const live = available && scheduleLive(selected.key);
                 const status = showSnapshotReady ? (live ? 'todayShowLive' : 'todayShowStale') :
                     (showReadError ? 'dailyError' : showConnected === false ? 'todayShowOffline' : 'todayShowLoading');
-                el('status').textContent = manual ? sheetStatus() : t(status);
+                el('status').textContent = manual ? sheetStatus() : live ? '' : t(status);
                 el('status').classList.toggle('live',live);
                 el('retry').hidden = manual ? !sheetDay.failed : !showReadError && showConnected !== false;
                 el('retry').onclick = manual ? ()=>refreshSheetDay(render,true) : ()=>location.reload();
                 el('print').disabled = !available;
 
-                const data = getBookings();
-                // Times on other days are compared with the day in Bangkok, not the device time zone.
-                const minute = selected === today ? clock.minute : selected.date < now ? Infinity : -1;
-                const breakdown = days.map((d,i) => {
-                    const venues = collectTodayPerformances(d.key,minute,data);
-                    const booked = venues.flatMap(v => v.rows);
+                if (!chosen) {
+                    report = null;
+                    el('png').disabled = el('pdf').disabled = true;
+                    el('venues').replaceChildren();
+                    renderCompletion(el('completion'),false,clock,data);
+                    if (days.every(ready)) { el('date').textContent = t('noShows'); if(days.every(d=>scheduleLive(d.key))) el('status').textContent=''; }
+                    return;
+                }
+                shows.forEach(({d,i,booked}) => {
                     const link = links[i];
-                    const capacity = venues.reduce((sum,v)=>sum+v.slots.length,0);
-                    const count = ready(d) ? booked.length + ' / ' + capacity : '—';
                     const label = d === today ? t('dailyToday') : short.format(d.date);
-                    link.innerHTML = '<span>' + escapeHtml(label) + '</span><b>' + d.day + '</b><small>' + count + '</small>';
-                    link.setAttribute('aria-label', full.format(d.date) + ' · ' + t('dailyBooked') + ' ' + count);
-                    link.title = link.getAttribute('aria-label');
+                    link.innerHTML = '<span>' + escapeHtml(label) + '</span><b>' + d.day + '</b><small>' + booked.length + '</small>';
+                    link.title = full.format(d.date) + ' · ' + t('dailyBooked') + ' ' + booked.length;
+                    link.setAttribute('aria-label',link.title);
                     if (d === selected) link.setAttribute('aria-current','date');
-                    else link.removeAttribute('aria-current');
-                    return {venues,booked,capacity};
                 });
-                const {venues,booked,capacity} = breakdown[days.indexOf(selected)];
-                const groups = new Set(booked.map(r => r.group.replace(/\s+/g,' ').toLowerCase()).filter(Boolean));
-                report = available ? {source:manual?sheetStatus():'',dateText:full.format(selected.date),day:selected.day,venues,booked,groups,capacity,
-                    includeFree:el('free').checked,live,locale} : null;
-                el('png').disabled = el('pdf').disabled = busy || !report;
-                el('totals').innerHTML = [['dailyBooked',booked.length],['dailyFree',capacity-booked.length],['dailyGroups',groups.size]]
-                    .map(([label,value]) => '<div><b>' + (available ? value : '—') + '</b><span>' + t(label) + '</span></div>').join('');
-                if (!available) { el('venues').replaceChildren(); return; }
-
-                el('venues').innerHTML = venues.map(({title,slots,rows}) => {
-                    const byIndex = new Map(rows.map(row => [row.idx,row]));
-                    const items = slots.map(([start,end],i) => {
-                        const row = byIndex.get(i);
-                        if (!row && !el('free').checked) return '';
-                        const time = row ? row.time : start.replace('.',':') + ' – ' + end.replace('.',':');
-                        const phase = !row ? '' : t(row.state === 'now' ? 'todayShowNow' : row.state === 'past' ? 'todayShowPast' : 'todayShowNext');
-                        const people = row && Number.isSafeInteger(row.people) && row.people > 0 ?
-                            '<small>' + t('dailyPeople') + ' ' + row.people + (currentLang === 'th' ? ' คน' : '') + '</small>' : '';
-                        const group = row ? escapeHtml(row.group || t('todayShowUnknown')) : t('statusFree');
-                        return '<li class="ds-row ' + (row ? row.state : 'ds-free-row') + '">' +
-                            '<div class="ds-slot"><b>' + time + '</b><small>' + phase + '</small></div>' +
-                            '<div class="ds-group"><strong>' + group + '</strong>' + people + '</div></li>';
-                    }).join('');
-                    return '<section class="ds-venue"><header><div><h3>' + escapeHtml(title) + '</h3><small>' +
-                        slots[0][0].replace('.',':') + ' – ' + slots[slots.length-1][1].replace('.',':') +
-                        '</small></div><b>' + rows.length + ' / ' + slots.length + '</b></header>' +
-                        (items ? '<ul>' + items + '</ul>' : '<p class="ds-empty">' + t('todayShowEmpty') + '</p>') + '</section>';
-                }).join('');
+                const {venues,booked} = chosen;
+                const complete=dayComplete(selected.key,clock,venues);
+                report=makeProgrammeReport(selected.key,venues,complete);
+                el('png').disabled=el('pdf').disabled=busy||!report;
+                el('totals').innerHTML=[['dailyBooked',booked.length],['finishedStat',booked.filter(r=>r.state==='past').length]]
+                    .map(([label,value])=>'<div><b>'+value+'</b><span>'+t(label)+'</span></div>').join('');
+                renderCompletion(el('completion'),complete,clock,data);
+                el('venues').innerHTML=programmeMarkup(venues);
             }
 
             function translate() {
@@ -2424,7 +2526,6 @@
                 render();
             }
             el('lang').onchange = () => { currentLang = el('lang').value; translate(); };
-            el('free').onchange = render;
             window.addEventListener('hashchange', render);
             function refreshVisible() {
                 if (document.hidden) return;
